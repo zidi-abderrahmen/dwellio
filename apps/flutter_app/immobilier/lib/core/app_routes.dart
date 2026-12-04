@@ -1,6 +1,7 @@
 abstract final class AppRoutes {
   static const login = '/login';
   static const register = '/register';
+  static const passwordReset = '/reset-password';
   static const home = '/home';
   static const favorites = '/favorites';
   static const add = '/add';
@@ -16,6 +17,7 @@ abstract final class AppRoutes {
 
   /// Tabs and pages that require an account.
   static const protectedPaths = {
+    passwordReset,
     favorites,
     add,
     chats,
