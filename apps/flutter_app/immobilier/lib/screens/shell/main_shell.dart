@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,9 +9,8 @@ import '../../providers/auth_providers.dart';
 import '../../providers/notification_providers.dart';
 import 'notification_banner_listener.dart';
 
-// --------------------------------------------------
-// Tabs — same order as AppRoutes.tabs
-// --------------------------------------------------
+const _activeNavigationColor = Color(0xFF176B52);
+const _activeNavigationContainer = Color(0xFFE8F3EE);
 
 @immutable
 class _TabItem {
@@ -18,39 +18,47 @@ class _TabItem {
     required this.icon,
     required this.selectedIcon,
     required this.label,
+    required this.route,
   });
 
   final IconData icon;
   final IconData selectedIcon;
   final String label;
+  final String route;
 }
 
 const List<_TabItem> _tabItems = [
-  _TabItem(icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Home'),
   _TabItem(
-    icon: Icons.favorite_border,
-    selectedIcon: Icons.favorite,
-    label: 'Favorites',
-  ),
-  _TabItem(icon: Icons.add, selectedIcon: Icons.add, label: 'Add'),
-  _TabItem(
-    icon: Icons.chat_bubble_outline,
-    selectedIcon: Icons.chat_bubble,
-    label: 'Chats',
+    icon: Icons.search_rounded,
+    selectedIcon: Icons.search_rounded,
+    label: 'Discover',
+    route: AppRoutes.home,
   ),
   _TabItem(
-    icon: Icons.person_outline,
-    selectedIcon: Icons.person,
+    icon: Icons.favorite_border_rounded,
+    selectedIcon: Icons.favorite_rounded,
+    label: 'Saved',
+    route: AppRoutes.favorites,
+  ),
+  _TabItem(
+    icon: Icons.add_rounded,
+    selectedIcon: Icons.add_rounded,
+    label: 'List',
+    route: AppRoutes.add,
+  ),
+  _TabItem(
+    icon: Icons.chat_bubble_outline_rounded,
+    selectedIcon: Icons.chat_bubble_rounded,
+    label: 'Inbox',
+    route: AppRoutes.chats,
+  ),
+  _TabItem(
+    icon: Icons.person_outline_rounded,
+    selectedIcon: Icons.person_rounded,
     label: 'Profile',
+    route: AppRoutes.profile,
   ),
 ];
-
-/// Index of the "Add" tab, highlighted as the primary action.
-const int _addTabIndex = 2;
-
-// --------------------------------------------------
-// Main Shell
-// --------------------------------------------------
 
 class MainShell extends ConsumerWidget {
   const MainShell({super.key, required this.navigationShell});
@@ -58,11 +66,11 @@ class MainShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   void _onTabSelected(BuildContext context, WidgetRef ref, int index) {
-    final tabPath = AppRoutes.tabs[index];
+    final item = _tabItems[index];
     final loggedIn = ref.read(sessionProvider) != null;
 
-    if (!loggedIn && AppRoutes.protectedPaths.contains(tabPath)) {
-      context.push(AppRoutes.loginLocation(from: tabPath));
+    if (!loggedIn && AppRoutes.protectedPaths.contains(item.route)) {
+      context.push(AppRoutes.loginLocation(from: item.route));
       return;
     }
 
@@ -94,124 +102,197 @@ class MainShell extends ConsumerWidget {
             ),
         ],
       ),
-      bottomNavigationBar: _AppNavigationBar(
+      bottomNavigationBar: _MarketplaceNavigationBar(
         selectedIndex: navigationShell.currentIndex,
         onSelected: (index) => _onTabSelected(context, ref, index),
+        unreadCountNotifier: feed?.unreadCount,
       ),
     );
   }
 }
 
-// --------------------------------------------------
-// Navigation Bar
-// --------------------------------------------------
-
-class _AppNavigationBar extends StatelessWidget {
-  const _AppNavigationBar({
+class _MarketplaceNavigationBar extends StatelessWidget {
+  const _MarketplaceNavigationBar({
     required this.selectedIndex,
     required this.onSelected,
+    this.unreadCountNotifier,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-
-  static const TextStyle _labelStyle = TextStyle(
-    fontFamily: AppFontConfig.fontFamily,
-    fontSize: 12,
-    fontWeight: FontWeight.w500,
-    height: 16 / 12,
-    letterSpacing: 0.5,
-  );
+  final ValueListenable<int>? unreadCountNotifier;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.outlineVariant),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x120C3448),
-            offset: Offset(0, 8),
-            blurRadius: 24,
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: NavigationBarTheme(
-          data: NavigationBarThemeData(
-            height: 72,
-            elevation: 0,
-            backgroundColor: AppColors.surface,
-            surfaceTintColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            indicatorColor: AppColors.accent.withValues(alpha: 0.12),
-            indicatorShape: const StadiumBorder(),
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            iconTheme: WidgetStateProperty.resolveWith((states) {
-              final selected = states.contains(WidgetState.selected);
-              return IconThemeData(
-                size: 24,
-                color: selected ? AppColors.primary : AppColors.secondary,
-              );
-            }),
-            labelTextStyle: WidgetStateProperty.resolveWith((states) {
-              final selected = states.contains(WidgetState.selected);
-              return _labelStyle.copyWith(
-                color: selected ? AppColors.primary : AppColors.secondary,
-              );
-            }),
-          ),
-          child: NavigationBar(
-            selectedIndex: selectedIndex,
-            onDestinationSelected: onSelected,
-            destinations: [
-              for (var i = 0; i < _tabItems.length; i++)
-                if (i == _addTabIndex)
-                  _buildAddDestination(_tabItems[i])
-                else
-                  NavigationDestination(
-                    icon: Icon(_tabItems[i].icon),
-                    selectedIcon: Icon(_tabItems[i].selectedIcon),
-                    label: _tabItems[i].label,
-                  ),
-            ],
+    return Material(
+      color: AppColors.surface,
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.outlineVariant)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: NavigationBarTheme(
+            data: NavigationBarThemeData(
+              iconTheme: WidgetStateProperty.resolveWith((states) {
+                final isSelected = states.contains(WidgetState.selected);
+                return IconThemeData(
+                  color: isSelected
+                      ? _activeNavigationColor
+                      : AppColors.secondary,
+                );
+              }),
+            ),
+            child: NavigationBar(
+              height: 76,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: onSelected,
+              backgroundColor: AppColors.surface,
+              elevation: 0,
+              indicatorColor: _activeNavigationContainer,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                final isSelected = states.contains(WidgetState.selected);
+                return TextStyle(
+                  fontSize: 11,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected
+                      ? _activeNavigationColor
+                      : AppColors.secondary,
+                );
+              }),
+              destinations: [
+                for (var index = 0; index < _tabItems.length; index++)
+                  _buildDestination(index),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// The "Add" tab is the one emphasized element: a filled primary pill
-  /// that covers the selection indicator, so it reads the same in both states.
-  NavigationDestination _buildAddDestination(_TabItem item) {
-    const pill = _AddPill();
-
+  NavigationDestination _buildDestination(int index) {
+    final item = _tabItems[index];
+    if (index == 2) {
+      return NavigationDestination(
+        icon: _ListDestinationIcon(isSelected: false),
+        selectedIcon: _ListDestinationIcon(isSelected: true),
+        label: item.label,
+      );
+    }
+    if (index == 3) {
+      return NavigationDestination(
+        icon: _InboxDestinationIcon(
+          icon: item.icon,
+          unreadCountNotifier: unreadCountNotifier,
+        ),
+        selectedIcon: _InboxDestinationIcon(
+          icon: item.selectedIcon,
+          unreadCountNotifier: unreadCountNotifier,
+        ),
+        label: item.label,
+      );
+    }
     return NavigationDestination(
-      icon: pill,
-      selectedIcon: pill,
+      icon: Icon(item.icon),
+      selectedIcon: Icon(item.selectedIcon),
       label: item.label,
     );
   }
 }
 
-class _AddPill extends StatelessWidget {
-  const _AddPill();
+class _ListDestinationIcon extends StatelessWidget {
+  const _ListDestinationIcon({required this.isSelected});
+
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 52,
-      height: 40,
-      alignment: Alignment.center,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: 34,
+      height: 34,
       decoration: BoxDecoration(
-        color: AppColors.accent,
-        borderRadius: BorderRadius.circular(15),
+        color: isSelected
+            ? _activeNavigationContainer
+            : AppColors.surfaceVariant,
+        shape: BoxShape.circle,
       ),
-      child: const Icon(Icons.add, size: 24, color: AppColors.onPrimary),
+      child: Icon(
+        Icons.add_rounded,
+        size: 22,
+        color: isSelected ? _activeNavigationColor : AppColors.secondary,
+      ),
+    );
+  }
+}
+
+class _InboxDestinationIcon extends StatelessWidget {
+  const _InboxDestinationIcon({
+    required this.icon,
+    required this.unreadCountNotifier,
+  });
+
+  final IconData icon;
+  final ValueListenable<int>? unreadCountNotifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final notifier = unreadCountNotifier;
+    if (notifier == null) return Icon(icon);
+
+    return ValueListenableBuilder<int>(
+      valueListenable: notifier,
+      builder: (context, count, _) {
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(icon),
+            if (count > 0)
+              Positioned(
+                top: -7,
+                right: -10,
+                child: _NotificationBadge(count: count),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _NotificationBadge extends StatelessWidget {
+  const _NotificationBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = count > 99 ? '99+' : count.toString();
+    return Semantics(
+      label: '$label unread notifications',
+      liveRegion: true,
+      child: Container(
+        constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.error,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.surface, width: 1.5),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              height: 1,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
