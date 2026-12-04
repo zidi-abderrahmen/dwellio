@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 export 'app_routes.dart';
 
@@ -11,6 +12,7 @@ import '../screens/property/my_listings_screen.dart';
 import '../main.dart' show HomeScreen;
 import '../providers/auth_providers.dart';
 import '../screens/auth/login_screen.dart';
+import '../screens/auth/password_reset_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/chat/chat_screen.dart';
 import '../screens/chat/chats_screen.dart';
@@ -30,6 +32,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final loggedIn = ref.read(sessionProvider) != null;
       final location = state.matchedLocation;
+      final isPasswordRecovery =
+          ref.read(authStateProvider).asData?.value.event ==
+          AuthChangeEvent.passwordRecovery;
+
+      if (isPasswordRecovery) {
+        return location == AppRoutes.passwordReset
+            ? null
+            : AppRoutes.passwordReset;
+      }
+
+      if (location == AppRoutes.passwordReset) return AppRoutes.home;
 
       if (!loggedIn && AppRoutes.isProtectedLocation(location)) {
         return AppRoutes.loginLocation(from: location);
@@ -55,6 +68,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.register,
         builder: (context, state) =>
             RegisterScreen(from: state.uri.queryParameters['from']),
+      ),
+      GoRoute(
+        path: AppRoutes.passwordReset,
+        builder: (context, state) => const PasswordResetScreen(),
       ),
       GoRoute(
         path: AppRoutes.propertyDetails,

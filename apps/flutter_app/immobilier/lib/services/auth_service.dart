@@ -43,9 +43,7 @@ class AuthService {
       return await _client.auth.signUp(
         email: email.trim(),
         password: password,
-        data: {
-          'full_name': fullName.trim(),
-        },
+        data: {'full_name': fullName.trim()},
       );
     } on AuthException catch (e) {
       throw AuthFailure(_friendlyMessage(e));
@@ -75,6 +73,45 @@ class AuthService {
     }
   }
 
+  /// Starts OAuth sign-in and returns control to the app through its deep link.
+  Future<void> signInWithProvider(OAuthProvider provider) async {
+    try {
+      final launched = await _client.auth.signInWithOAuth(
+        provider,
+        redirectTo: 'io.supabase.flutter://login-callback/',
+      );
+      if (!launched) {
+        throw const AuthFailure(
+          'Unable to open secure sign-in. Please try again.',
+        );
+      }
+    } on AuthFailure {
+      rethrow;
+    } on AuthException catch (e) {
+      throw AuthFailure(_friendlyMessage(e));
+    } catch (_) {
+      throw const AuthFailure(
+        'Unable to start secure sign-in. Please try again.',
+      );
+    }
+  }
+
+  /// Sends a password recovery email to the supplied address.
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: 'io.supabase.flutter://login-callback/',
+      );
+    } on AuthException catch (e) {
+      throw AuthFailure(_friendlyMessage(e));
+    } catch (_) {
+      throw const AuthFailure(
+        'Connection problem. Please check your internet connection.',
+      );
+    }
+  }
+
   /// Signs out the currently authenticated user.
   Future<void> signOut() async {
     try {
@@ -82,18 +119,14 @@ class AuthService {
     } on AuthException catch (e) {
       throw AuthFailure(_friendlyMessage(e));
     } catch (_) {
-      throw const AuthFailure(
-        'Unable to sign out. Please try again.',
-      );
+      throw const AuthFailure('Unable to sign out. Please try again.');
     }
   }
 
   /// Updates the password of the currently authenticated user.
   Future<void> updatePassword(String password) async {
     try {
-      await _client.auth.updateUser(
-        UserAttributes(password: password),
-      );
+      await _client.auth.updateUser(UserAttributes(password: password));
     } on AuthException catch (e) {
       throw AuthFailure(_friendlyMessage(e));
     } catch (_) {
@@ -131,18 +164,15 @@ class AuthService {
       return 'An account with this email address already exists.';
     }
 
-    if (code == 'weak_password' ||
-        message.contains('password should be')) {
+    if (code == 'weak_password' || message.contains('password should be')) {
       return 'Password is too weak (minimum 6 characters).';
     }
 
-    if (code.contains('rate_limit') ||
-        message.contains('rate limit')) {
+    if (code.contains('rate_limit') || message.contains('rate limit')) {
       return 'Too many attempts. Please try again in a few minutes.';
     }
 
-    if (code == 'email_address_invalid' ||
-        message.contains('invalid email')) {
+    if (code == 'email_address_invalid' || message.contains('invalid email')) {
       return 'Invalid email address.';
     }
 
