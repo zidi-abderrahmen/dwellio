@@ -1,35 +1,226 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useEffect,
+} from 'react';
 import {
-  Alert,
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type ListRenderItemInfo,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { Snackbar } from 'react-native-paper';
 
-import { PropertyCard } from '../components/PropertyCard';
 import { deleteProperty, getMyProperties } from '../services/propertyService';
 import type { PropertySearchResult } from '../types/property';
+import { formatPrice, propertyTypeLabel } from '../lib/formatters';
+import {
+  filterMyListings,
+  getListingStatusCounts,
+  getListingStatusLabel,
+  type ListingStatusFilter,
+} from '../utils/myListings';
 import { radius, spacing, theme, typography } from '../theme';
 
 const colors = theme.colors;
 
-function getStatusLabel(status: PropertySearchResult['status']): string {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
+const statusFilters: { label: string; value: ListingStatusFilter }[] = [
+  { label: 'All', value: 'all' },
+  { label: 'Active', value: 'active' },
+  { label: 'Hidden', value: 'hidden' },
+  { label: 'Closed', value: 'closed' },
+];
 
 function getListingTypeLabel(
   listingType: PropertySearchResult['listing_type'],
 ): string {
   return listingType === 'sale' ? 'For sale' : 'For rent';
+}
+
+function getPropertyFacts(property: PropertySearchResult): string {
+  return [
+    propertyTypeLabel(property.property_type),
+    property.rooms !== null ? `${property.rooms} bd` : null,
+    property.bathrooms !== null ? `${property.bathrooms} ba` : null,
+    property.surface_m2 !== null ? `${property.surface_m2} m²` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function ListingStatusBadge({
+  status,
+}: {
+  status: PropertySearchResult['status'];
+}) {
+  const badgeStyle =
+    status === 'active'
+      ? styles.liveBadge
+      : status === 'hidden'
+        ? styles.hiddenBadge
+        : styles.closedBadge;
+  const textStyle =
+    status === 'active'
+      ? styles.liveBadgeText
+      : status === 'hidden'
+        ? styles.hiddenBadgeText
+        : styles.closedBadgeText;
+
+  return (
+    <View style={[styles.statusBadge, badgeStyle]}>
+      <View style={[styles.statusDot, textStyle]} />
+      <Text style={[styles.statusBadgeText, textStyle]}>
+        {getListingStatusLabel(status)}
+      </Text>
+    </View>
+  );
+}
+
+function ListingCard({
+  property,
+  deleting,
+  actionsDisabled,
+  onPreview,
+  onEdit,
+  onDelete,
+}: {
+  property: PropertySearchResult;
+  deleting: boolean;
+  actionsDisabled: boolean;
+  onPreview: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const imageUrl = property.property_images[0]?.image_url;
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
+  const priceSuffix = property.listing_type === 'rent' ? ' / month' : '';
+
+  return (
+    <View style={styles.listingCard}>
+      <Pressable
+        accessibilityLabel={`${property.title}, ${formatPrice(property.price)}${priceSuffix}, ${property.city}. Preview listing.`}
+        accessibilityRole="button"
+        onPress={onPreview}
+        style={styles.listingPreview}
+      >
+        <View style={styles.photoFrame}>
+          {imageUrl && !imageFailed ? (
+            <Image
+              source={{ uri: imageUrl }}
+              style={styles.propertyImage}
+              contentFit="cover"
+              transition={150}
+              onError={() => setImageFailed(true)}
+              accessible={false}
+            />
+          ) : (
+            <View style={styles.imagePlaceholder}>
+              <Ionicons
+                name="image-outline"
+                size={26}
+                color={colors.placeholder}
+              />
+            </View>
+          )}
+          <ListingStatusBadge status={property.status} />
+        </View>
+
+        <View style={styles.listingDetails}>
+          <Text style={styles.listingType}>
+            {getListingTypeLabel(property.listing_type)}
+          </Text>
+          <Text style={styles.listingPrice} numberOfLines={1}>
+            {formatPrice(property.price)}
+            {priceSuffix ? (
+              <Text style={styles.priceSuffix}>{priceSuffix}</Text>
+            ) : null}
+          </Text>
+          <Text style={styles.listingTitle} numberOfLines={2}>
+            {property.title}
+          </Text>
+          <View style={styles.locationRow}>
+            <Ionicons
+              name="location-outline"
+              size={14}
+              color={colors.secondary}
+            />
+            <Text style={styles.locationText} numberOfLines={1}>
+              {property.city}
+            </Text>
+          </View>
+          <Text style={styles.propertyFacts} numberOfLines={1}>
+            {getPropertyFacts(property)}
+          </Text>
+        </View>
+      </Pressable>
+
+      <View style={styles.cardDivider} />
+      <View style={styles.cardActions}>
+        <Pressable
+          accessibilityLabel={`Edit ${property.title}`}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: actionsDisabled }}
+          disabled={actionsDisabled}
+          onPress={onEdit}
+          style={[
+            styles.editButton,
+            actionsDisabled && styles.disabledButton,
+          ]}
+        >
+          <Ionicons name="create-outline" size={18} color={colors.primary} />
+          <Text style={styles.editButtonText}>Edit listing</Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel={`Delete ${property.title}`}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: actionsDisabled }}
+          disabled={actionsDisabled}
+          onPress={onDelete}
+          style={[
+            styles.deleteButton,
+            actionsDisabled && styles.disabledButton,
+          ]}
+        >
+          {deleting ? (
+            <ActivityIndicator size="small" color={colors.error} />
+          ) : (
+            <Ionicons name="trash-outline" size={19} color={colors.error} />
+          )}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function ListingSkeleton() {
+  return (
+    <View style={styles.skeletonCard} accessibilityLabel="Loading listing">
+      <View style={styles.skeletonImage} />
+      <View style={styles.skeletonDetails}>
+        <View style={[styles.skeletonLine, styles.skeletonEyebrow]} />
+        <View style={[styles.skeletonLine, styles.skeletonPrice]} />
+        <View style={[styles.skeletonLine, styles.skeletonTitle]} />
+        <View style={[styles.skeletonLine, styles.skeletonLocation]} />
+      </View>
+    </View>
+  );
 }
 
 export default function MyListingsScreen() {
@@ -38,8 +229,12 @@ export default function MyListingsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [deletingPropertyId, setDeletingPropertyId] = useState<string | null>(null);
+  const [deletingPropertyId, setDeletingPropertyId] = useState<string | null>(
+    null,
+  );
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<ListingStatusFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const isMounted = useRef(false);
   const requestId = useRef(0);
 
@@ -138,98 +333,70 @@ export default function MyListingsScreen() {
     [handleDeleteProperty],
   );
 
-  const renderProperty = useCallback(
-    ({ item }: ListRenderItemInfo<PropertySearchResult>) => {
-      const firstImageUrl = item.property_images[0]?.image_url;
-      const isDeleting = deletingPropertyId === item.id;
+  const listingCounts = useMemo(
+    () => getListingStatusCounts(properties),
+    [properties],
+  );
+  const hasUnloadedSummary =
+    properties.length === 0 && (loading || loadError !== null);
+  const filteredProperties = useMemo(
+    () => filterMyListings(properties, statusFilter, searchQuery),
+    [properties, searchQuery, statusFilter],
+  );
 
-      return (
-        <View style={styles.cardContainer}>
-          <PropertyCard
-            property={item}
-            image={firstImageUrl ? { uri: firstImageUrl } : null}
-            currencyLabel="DT"
-            period={item.listing_type === 'rent' ? '/ mois' : undefined}
-            onPress={() =>
-              router.push({
-                pathname: '/property/[id]',
-                params: { id: item.id },
-              })
-            }
-          />
-          <View style={styles.badgesRow}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {getListingTypeLabel(item.listing_type)}
-              </Text>
-            </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{getStatusLabel(item.status)}</Text>
-            </View>
-          </View>
-          <View style={styles.actionsRow}>
-            <Pressable
-              accessibilityLabel={`Edit ${item.title}`}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: deletingPropertyId !== null }}
-              disabled={deletingPropertyId !== null}
-              onPress={() =>
-                router.push({
-                  pathname: '/add',
-                  params: { propertyId: item.id },
-                })
-              }
-              style={[
-                styles.editButton,
-                deletingPropertyId !== null && styles.disabledButton,
-              ]}
-            >
-              <Ionicons
-                name="create-outline"
-                size={18}
-                color={colors.primary}
-              />
-              <Text style={styles.editButtonText}>Edit</Text>
-            </Pressable>
-            <Pressable
-              accessibilityLabel={`Delete ${item.title}`}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: deletingPropertyId !== null }}
-              disabled={deletingPropertyId !== null}
-              onPress={() => confirmDeleteProperty(item)}
-              style={[
-                styles.deleteButton,
-                deletingPropertyId !== null && styles.disabledButton,
-              ]}
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color={colors.error} />
-              ) : (
-                <>
-                  <Ionicons
-                    name="trash-outline"
-                    size={18}
-                    color={colors.error}
-                  />
-                  <Text style={styles.deleteButtonText}>Delete</Text>
-                </>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      );
+  const getFilterCount = useCallback(
+    (filter: ListingStatusFilter) => {
+      switch (filter) {
+        case 'all':
+          return properties.length;
+        case 'active':
+          return listingCounts.active;
+        case 'hidden':
+          return listingCounts.hidden;
+        case 'closed':
+          return listingCounts.closed;
+      }
     },
+    [listingCounts, properties.length],
+  );
+
+  const renderProperty = useCallback(
+    ({ item }: ListRenderItemInfo<PropertySearchResult>) => (
+      <ListingCard
+        property={item}
+        deleting={deletingPropertyId === item.id}
+        actionsDisabled={deletingPropertyId !== null}
+        onPreview={() =>
+          router.push({
+            pathname: '/property/[id]',
+            params: { id: item.id },
+          })
+        }
+        onEdit={() =>
+          router.push({
+            pathname: '/add',
+            params: { propertyId: item.id },
+          })
+        }
+        onDelete={() => confirmDeleteProperty(item)}
+      />
+    ),
     [confirmDeleteProperty, deletingPropertyId, router],
   );
 
-  const listEmptyContent = loading ? (
-    <View style={styles.stateContainer}>
-      <ActivityIndicator size="large" color={colors.primary} />
+  const listEmptyContent = loading && properties.length === 0 ? (
+    <View style={styles.skeletonList}>
+      <ListingSkeleton />
+      <ListingSkeleton />
       <Text style={styles.stateText}>Loading your listings...</Text>
     </View>
-  ) : loadError ? (
+  ) : loadError && properties.length === 0 ? (
     <View style={styles.stateContainer}>
-      <Text style={styles.errorText}>{loadError}</Text>
+      <View style={styles.stateIcon}>
+        <Ionicons name="cloud-offline-outline" size={28} color={colors.error} />
+      </View>
+      <Text style={styles.emptyTitle}>We couldn’t load your listings</Text>
+      <Text style={styles.stateText}>{loadError}</Text>
       <Pressable
         accessibilityRole="button"
         onPress={() => void loadProperties()}
@@ -238,18 +405,50 @@ export default function MyListingsScreen() {
         <Text style={styles.primaryButtonText}>Try again</Text>
       </Pressable>
     </View>
-  ) : (
+  ) : properties.length === 0 ? (
     <View style={styles.stateContainer}>
-      <Text style={styles.emptyTitle}>No listings yet</Text>
+      <View style={styles.stateIcon}>
+        <Ionicons
+          name="home-outline"
+          size={28}
+          color={colors.primary}
+        />
+      </View>
+      <Text style={styles.emptyTitle}>Your portfolio starts here</Text>
       <Text style={styles.stateText}>
-        Properties you publish will appear here.
+        Add your first property to manage its listing in one place.
       </Text>
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/add')}
         style={styles.primaryButton}
       >
-        <Text style={styles.primaryButtonText}>Publish a property</Text>
+        <Ionicons name="add" size={19} color={colors.onPrimary} />
+        <Text style={styles.primaryButtonText}>Add a property</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <View style={styles.stateContainer}>
+      <View style={styles.stateIcon}>
+        <Ionicons
+          name="search-outline"
+          size={28}
+          color={colors.secondary}
+        />
+      </View>
+      <Text style={styles.emptyTitle}>No matching listings</Text>
+      <Text style={styles.stateText}>
+        Try another search or clear the selected filters.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          setStatusFilter('all');
+          setSearchQuery('');
+        }}
+        style={styles.secondaryButton}
+      >
+        <Text style={styles.secondaryButtonText}>Clear filters</Text>
       </Pressable>
     </View>
   );
@@ -264,15 +463,15 @@ export default function MyListingsScreen() {
           </>
         ) : (
           <>
-            <Text accessibilityRole="alert" style={styles.errorText}>
+            <Text accessibilityRole="alert" style={styles.inlineErrorText}>
               {loadError}
             </Text>
             <Pressable
               accessibilityRole="button"
               onPress={() => void loadProperties()}
-              style={styles.primaryButton}
+              style={styles.retryButton}
             >
-              <Text style={styles.primaryButtonText}>Try again</Text>
+              <Text style={styles.retryButtonText}>Retry</Text>
             </Pressable>
           </>
         )}
@@ -282,25 +481,126 @@ export default function MyListingsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>My Listings</Text>
-          <Text style={styles.subtitle}>Manage your property listings</Text>
+        <View style={styles.headerCopy}>
+          <Text style={styles.eyebrow}>OWNER PORTFOLIO</Text>
+          <Text style={styles.title}>My listings</Text>
         </View>
-        <Text style={styles.count}>
-          {loading
-            ? '...'
-            : `${properties.length} ${properties.length === 1 ? 'listing' : 'listings'}`}
-        </Text>
+        <Pressable
+          accessibilityLabel="Add a property"
+          accessibilityRole="button"
+          onPress={() => router.push('/add')}
+          style={styles.addButton}
+        >
+          <Ionicons name="add" size={20} color={colors.onPrimary} />
+          <Text style={styles.addButtonText}>Add listing</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryCard}>
+          <View style={[styles.summaryIcon, styles.activeSummaryIcon]}>
+            <Ionicons name="checkmark-circle-outline" size={17} color={colors.success} />
+          </View>
+          <Text style={styles.summaryCount}>
+            {hasUnloadedSummary ? '--' : listingCounts.active}
+          </Text>
+          <Text style={styles.summaryLabel}>Active</Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <View style={[styles.summaryIcon, styles.hiddenSummaryIcon]}>
+            <Ionicons name="eye-off-outline" size={17} color={colors.secondary} />
+          </View>
+          <Text style={styles.summaryCount}>
+            {hasUnloadedSummary ? '--' : listingCounts.hidden}
+          </Text>
+          <Text style={styles.summaryLabel}>Hidden</Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <View style={[styles.summaryIcon, styles.closedSummaryIcon]}>
+            <Ionicons name="checkmark-done-outline" size={17} color={colors.secondary} />
+          </View>
+          <Text style={styles.summaryCount}>
+            {hasUnloadedSummary ? '--' : listingCounts.closed}
+          </Text>
+          <Text style={styles.summaryLabel}>Closed</Text>
+        </View>
+      </View>
+
+      <View style={styles.searchField}>
+        <Ionicons name="search-outline" size={19} color={colors.secondary} />
+        <TextInput
+          accessibilityLabel="Search listings by name or area"
+          placeholder="Search by name or area"
+          placeholderTextColor={colors.placeholder}
+          returnKeyType="search"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          style={styles.searchInput}
+        />
+        {searchQuery.length > 0 ? (
+          <Pressable
+            accessibilityLabel="Clear search"
+            accessibilityRole="button"
+            onPress={() => setSearchQuery('')}
+            hitSlop={8}
+            style={styles.clearSearchButton}
+          >
+            <Ionicons name="close-circle" size={19} color={colors.secondary} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.filtersContainer}>
+        <FlatList
+          horizontal
+          data={statusFilters}
+          keyExtractor={(item) => item.value}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filtersContent}
+          renderItem={({ item }) => {
+            const selected = statusFilter === item.value;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => setStatusFilter(item.value)}
+                style={[
+                  styles.filterChip,
+                  selected && styles.selectedFilterChip,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    selected && styles.selectedFilterChipText,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.filterCount,
+                    selected && styles.selectedFilterChipText,
+                  ]}
+                >
+                  {getFilterCount(item.value)}
+                </Text>
+              </Pressable>
+            );
+          }}
+        />
       </View>
 
       <FlatList
-        data={properties}
+        data={filteredProperties}
         keyExtractor={(item) => item.id}
         renderItem={renderProperty}
+        extraData={deletingPropertyId}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.listContent,
-          properties.length === 0 && styles.emptyListContent,
+          filteredProperties.length === 0 && styles.emptyListContent,
         ]}
         ListHeaderComponent={listHeaderContent}
         ListEmptyComponent={listEmptyContent}
@@ -315,6 +615,7 @@ export default function MyListingsScreen() {
         initialNumToRender={4}
         windowSize={5}
       />
+
       <Snackbar
         visible={feedbackMessage !== null}
         onDismiss={() => setFeedbackMessage(null)}
@@ -332,61 +633,275 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   header: {
-    minHeight: 88,
+    minHeight: 76,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  headerCopy: {
+    flexShrink: 1,
+  },
+  eyebrow: {
+    ...theme.fonts.labelMedium,
+    color: colors.secondary,
+    letterSpacing: 1,
   },
   title: {
     ...theme.fonts.titleLarge,
-    color: colors.primary,
+    color: colors.onBackground,
+    marginTop: 1,
   },
-  subtitle: {
-    ...typography.body,
+  addButton: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+  },
+  addButtonText: {
+    ...theme.fonts.labelLarge,
+    color: colors.onPrimary,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  summaryCard: {
+    flex: 1,
+    minHeight: 84,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+  summaryIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeSummaryIcon: {
+    backgroundColor: '#E8F4EE',
+  },
+  hiddenSummaryIcon: {
+    backgroundColor: colors.surfaceVariant,
+  },
+  closedSummaryIcon: {
+    backgroundColor: colors.surfaceVariant,
+  },
+  summaryCount: {
+    ...theme.fonts.titleMedium,
+    color: colors.onBackground,
     marginTop: spacing.xs,
+  },
+  summaryLabel: {
+    ...theme.fonts.bodySmall,
     color: colors.secondary,
   },
-  count: {
+  searchField: {
+    minHeight: 48,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  searchInput: {
+    ...theme.fonts.bodyMedium,
+    flex: 1,
+    minHeight: 46,
+    paddingVertical: 0,
+    color: colors.onBackground,
+  },
+  clearSearchButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filtersContainer: {
+    height: 42,
+    marginBottom: spacing.sm,
+  },
+  filtersContent: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
+  filterChip: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+  selectedFilterChip: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  filterChipText: {
     ...theme.fonts.labelMedium,
     color: colors.secondary,
   },
+  filterCount: {
+    ...theme.fonts.bodySmall,
+    color: colors.secondary,
+  },
+  selectedFilterChipText: {
+    color: colors.onPrimary,
+  },
   listContent: {
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xxl,
+    gap: spacing.md,
   },
   emptyListContent: {
     flexGrow: 1,
   },
-  cardContainer: {
-    alignItems: 'center',
-    marginBottom: spacing.lg,
+  listingCard: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
   },
-  badgesRow: {
-    width: 328,
+  listingPreview: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
+    gap: spacing.md,
   },
-  badge: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.full,
+  photoFrame: {
+    width: 108,
+    height: 124,
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: radius.md,
     backgroundColor: colors.surfaceVariant,
   },
-  badgeText: {
+  propertyImage: {
+    width: '100%',
+    height: '100%',
+  },
+  imagePlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusBadge: {
+    position: 'absolute',
+    left: spacing.xs,
+    top: spacing.xs,
+    minHeight: 24,
+    paddingHorizontal: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    borderRadius: radius.full,
+  },
+  liveBadge: {
+    backgroundColor: '#E8F4EE',
+  },
+  hiddenBadge: {
+    backgroundColor: colors.surfaceVariant,
+  },
+  closedBadge: {
+    backgroundColor: colors.surface,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radius.full,
+  },
+  liveBadgeText: {
+    color: colors.success,
+    backgroundColor: colors.success,
+  },
+  hiddenBadgeText: {
+    color: colors.secondary,
+    backgroundColor: colors.secondary,
+  },
+  closedBadgeText: {
+    color: colors.secondary,
+    backgroundColor: colors.secondary,
+  },
+  statusBadgeText: {
+    ...theme.fonts.labelMedium,
+    fontSize: 10,
+    lineHeight: 14,
+  },
+  listingDetails: {
+    flex: 1,
+    justifyContent: 'center',
+    minWidth: 0,
+  },
+  listingType: {
     ...theme.fonts.labelMedium,
     color: colors.secondary,
-    textTransform: 'capitalize',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
   },
-  actionsRow: {
-    width: 328,
-    marginTop: spacing.sm,
+  listingPrice: {
+    ...typography.price,
+    fontSize: 18,
+    lineHeight: 24,
+    marginTop: 1,
+  },
+  priceSuffix: {
+    ...theme.fonts.bodySmall,
+    color: colors.secondary,
+  },
+  listingTitle: {
+    ...theme.fonts.titleMedium,
+    color: colors.onBackground,
+    marginTop: spacing.xs,
+  },
+  locationRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginTop: spacing.xs,
+  },
+  locationText: {
+    ...theme.fonts.bodySmall,
+    flex: 1,
+    color: colors.secondary,
+  },
+  propertyFacts: {
+    ...theme.fonts.bodySmall,
+    marginTop: spacing.xs,
+    color: colors.secondary,
+  },
+  cardDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginTop: spacing.md,
+    backgroundColor: colors.outlineVariant,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   editButton: {
     flex: 1,
@@ -397,7 +912,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
     borderWidth: 1,
-    borderColor: colors.primary,
+    borderColor: colors.outline,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
   },
@@ -406,42 +921,97 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   deleteButton: {
-    flex: 1,
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    flexDirection: 'row',
+    width: 48,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
     borderWidth: 1,
-    borderColor: colors.error,
+    borderColor: colors.outline,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
   },
-  deleteButtonText: {
-    ...theme.fonts.labelLarge,
-    color: colors.error,
-  },
   disabledButton: {
-    opacity: 0.6,
+    opacity: 0.55,
+  },
+  skeletonList: {
+    gap: spacing.md,
+  },
+  skeletonCard: {
+    minHeight: 150,
+    padding: spacing.md,
+    flexDirection: 'row',
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
+  skeletonImage: {
+    width: 108,
+    height: 124,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceVariant,
+  },
+  skeletonDetails: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  skeletonLine: {
+    height: 12,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
+  skeletonEyebrow: {
+    width: '44%',
+    height: 9,
+  },
+  skeletonPrice: {
+    width: '62%',
+    height: 18,
+  },
+  skeletonTitle: {
+    width: '90%',
+  },
+  skeletonLocation: {
+    width: '56%',
   },
   listFeedback: {
-    minHeight: 52,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
     paddingVertical: spacing.sm,
+  },
+  inlineErrorText: {
+    ...typography.body,
+    color: colors.error,
+    textAlign: 'center',
+  },
+  retryButton: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  retryButtonText: {
+    ...theme.fonts.labelLarge,
+    color: colors.primary,
   },
   stateContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxl,
     gap: spacing.md,
+  },
+  stateIcon: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
   },
   stateText: {
     ...typography.body,
@@ -449,25 +1019,36 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emptyTitle: {
-    ...theme.fonts.titleLarge,
+    ...theme.fonts.titleMedium,
     color: colors.onBackground,
     textAlign: 'center',
   },
-  errorText: {
-    ...typography.body,
-    color: colors.error,
-    textAlign: 'center',
-  },
   primaryButton: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.xs,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
   },
   primaryButtonText: {
     ...theme.fonts.labelLarge,
     color: colors.onPrimary,
+  },
+  secondaryButton: {
+    minHeight: 44,
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.outline,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  secondaryButtonText: {
+    ...theme.fonts.labelLarge,
+    color: colors.primary,
   },
 });
