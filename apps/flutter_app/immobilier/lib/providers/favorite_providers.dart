@@ -14,8 +14,19 @@ final favoriteServiceProvider = Provider<FavoriteService>(
 /// and the Favorites screen so the heart stays consistent across screens.
 final favoritePropertyIdsProvider =
     NotifierProvider<FavoritePropertyIdsNotifier, Set<String>>(
-  FavoritePropertyIdsNotifier.new,
+      FavoritePropertyIdsNotifier.new,
+    );
+
+final favoriteRefreshProvider = NotifierProvider<FavoriteRefreshNotifier, int>(
+  FavoriteRefreshNotifier.new,
 );
+
+class FavoriteRefreshNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void notifyChanged() => state++;
+}
 
 class FavoritePropertyIdsNotifier extends Notifier<Set<String>> {
   final Set<String> _inFlight = <String>{};
@@ -28,7 +39,9 @@ class FavoritePropertyIdsNotifier extends Notifier<Set<String>> {
     final session = ref.read(sessionProvider);
     if (session == null) return;
 
-    final ids = await ref.read(favoriteServiceProvider).getFavoritePropertyIds();
+    final ids = await ref
+        .read(favoriteServiceProvider)
+        .getFavoritePropertyIds();
     state = ids;
   }
 
@@ -40,8 +53,9 @@ class FavoritePropertyIdsNotifier extends Notifier<Set<String>> {
     state = {...state, id};
     try {
       await ref.read(favoriteServiceProvider).addFavorite(id);
+      ref.read(favoriteRefreshProvider.notifier).notifyChanged();
     } catch (error) {
-      state = state..remove(id);
+      state = {...state}..remove(id);
       rethrow;
     } finally {
       _inFlight.remove(id);
@@ -57,6 +71,7 @@ class FavoritePropertyIdsNotifier extends Notifier<Set<String>> {
     state = newState;
     try {
       await ref.read(favoriteServiceProvider).removeFavorite(id);
+      ref.read(favoriteRefreshProvider.notifier).notifyChanged();
     } catch (error) {
       state = {...state, id};
       rethrow;
