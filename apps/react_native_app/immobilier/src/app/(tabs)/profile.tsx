@@ -19,7 +19,6 @@ import { File } from 'expo-file-system';
 import {
   ActivityIndicator,
   Button,
-  Card,
   Divider,
   HelperText,
   IconButton,
@@ -434,46 +433,36 @@ export default function ProfileScreen() {
 
   const renderHeader = () => (
     <View style={styles.profileHeader}>
-      {renderAvatar()}
+      <View style={styles.avatarGroup}>
+        {renderAvatar()}
+        {isEditing && (
+          <Text style={[styles.changePhotoText, { color: colors.primary }]}>
+            Change photo
+          </Text>
+        )}
+      </View>
 
-      {isEditing && (
-        <Text style={[styles.changePhotoText, { color: colors.primary }]}>
-          Tap to change photo
-        </Text>
-      )}
-
-      <Text
-        variant="headlineSmall"
-        numberOfLines={1}
-        style={[styles.profileName, { color: colors.onBackground }]}
-      >
-        {displayName}
-      </Text>
-
-      {email !== null && (
+      <View style={styles.profileIdentity}>
         <Text
-          variant="bodyMedium"
-          numberOfLines={1}
-          style={[styles.profileEmail, { color: colors.onSurfaceVariant }]}
+          variant="headlineSmall"
+          numberOfLines={2}
+          style={[styles.profileName, { color: colors.onBackground }]}
         >
-          {email}
+          {displayName}
         </Text>
-      )}
 
-      <View
-        style={[
-          styles.memberBadge,
-          { backgroundColor: colors.secondaryContainer },
-        ]}
-      >
-        <MaterialCommunityIcons
-          name="check-decagram-outline"
-          size={15}
-          color={colors.onSecondaryContainer}
-        />
+        {email !== null && (
+          <Text
+            variant="bodyMedium"
+            numberOfLines={1}
+            style={[styles.profileEmail, { color: colors.onSurfaceVariant }]}
+          >
+            {email}
+          </Text>
+        )}
 
-        <Text style={[styles.memberBadgeText, { color: colors.onSecondaryContainer }]}>
-          Dwellio member
+        <Text style={[styles.profileDescription, { color: colors.onSurfaceVariant }]}>
+          Your account and property journey
         </Text>
       </View>
     </View>
@@ -524,92 +513,127 @@ export default function ProfileScreen() {
 
   const renderViewContent = () => (
     <View>
-      <SectionTitle
-        title="Personal information"
-        subtitle="Your account details"
-        icon="account-circle-outline"
-      />
-
-      <View style={styles.infoList}>
-        <InfoRow
-          icon="email-outline"
-          label="Email address"
-          value={email ?? ''}
+      <View style={styles.journeySection}>
+        <SectionTitle
+          title="Your property journey"
+          subtitle="Pick up where you left off"
+          icon="home-search-outline"
         />
 
-        <Divider style={{ backgroundColor: colors.outlineVariant }} />
-
-        <InfoRow
-          icon="account-outline"
-          label="Full name"
-          value={savedFullName}
-        />
-
-        <Divider style={{ backgroundColor: colors.outlineVariant }} />
-
-        <InfoRow
-          icon="phone-outline"
-          label="Phone number"
-          value={savedPhone}
-        />
-
-        <Divider style={{ backgroundColor: colors.outlineVariant }} />
-
-        <InfoRow
-          icon="text-box-edit-outline"
-          label="About me"
-          value={savedBio}
-        />
-      </View>
-
-      <Divider style={styles.sectionDivider} />
-
-      <SectionTitle
-        title="My properties"
-        subtitle="Manage your published listings"
-        icon="home-city-outline"
-      />
-
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push('/my-listings')}
-        style={({ pressed }) => [
-          styles.listingsCard,
-          {
-            backgroundColor: colors.secondaryContainer,
-            opacity: pressed ? 0.8 : 1,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.listingsIcon,
-            { backgroundColor: colors.surface },
-          ]}
-        >
-          <MaterialCommunityIcons
-            name="home-city"
-            size={25}
-            color={colors.primary}
+        <View style={styles.shortcutGrid}>
+          <MarketplaceShortcut
+            description="Homes you’ve saved"
+            icon="heart-outline"
+            label="Saved homes"
+            onPress={() => router.push('/favorites')}
+          />
+          <MarketplaceShortcut
+            description="Conversations with agents"
+            icon="message-text-outline"
+            label="Messages"
+            onPress={() => router.push('/chats')}
+          />
+          <MarketplaceShortcut
+            description="Your published properties"
+            icon="home-city-outline"
+            label="My listings"
+            onPress={() => router.push('/my-listings')}
+          />
+          <MarketplaceShortcut
+            description="Find your next home"
+            icon="magnify"
+            label="Explore homes"
+            onPress={() => router.push('/')}
           />
         </View>
+      </View>
 
-        <View style={styles.listingsText}>
-          <Text style={[styles.listingsTitle, { color: colors.onSecondaryContainer }]}>
-            My Listings
-          </Text>
-
-          <Text style={[styles.listingsSubtitle, { color: colors.onSurfaceVariant }]}>
-            View and manage your properties
-          </Text>
+      <View style={[styles.accountCard, { backgroundColor: colors.surface }]}>
+        <View style={styles.accountHeading}>
+          <SectionTitle
+            title="Account details"
+            subtitle="Your personal information"
+            icon="account-circle-outline"
+          />
+          <Pressable
+            accessibilityRole="button"
+            onPress={startEditing}
+            style={styles.editLink}
+          >
+            <Text style={[styles.editLinkText, { color: colors.primary }]}>
+              Edit
+            </Text>
+            <MaterialCommunityIcons
+              color={colors.primary}
+              name="chevron-right"
+              size={18}
+            />
+          </Pressable>
         </View>
 
-        <MaterialCommunityIcons
-          name="chevron-right"
-          size={25}
-          color={colors.onSecondaryContainer}
-        />
-      </Pressable>
+        <View style={styles.infoList}>
+          <InfoRow
+            icon="email-outline"
+            label="Email address"
+            value={email ?? ''}
+          />
+          <Divider style={{ backgroundColor: colors.outlineVariant }} />
+          <InfoRow
+            icon="account-outline"
+            label="Full name"
+            value={savedFullName}
+          />
+          <Divider style={{ backgroundColor: colors.outlineVariant }} />
+          <InfoRow
+            icon="phone-outline"
+            label="Phone number"
+            value={savedPhone}
+          />
+          {savedBio.trim().length > 0 ? (
+            <>
+              <Divider style={{ backgroundColor: colors.outlineVariant }} />
+              <InfoRow
+                icon="text-box-edit-outline"
+                label="About me"
+                value={savedBio}
+              />
+            </>
+          ) : null}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={startEditing}
+          style={({ pressed }) => [
+            styles.securityLink,
+            {
+              backgroundColor: colors.surfaceVariant,
+              opacity: pressed ? 0.75 : 1,
+            },
+          ]}
+        >
+          <View style={styles.securityIcon}>
+            <MaterialCommunityIcons
+              color={colors.primary}
+              name="shield-lock-outline"
+              size={20}
+            />
+          </View>
+          <View style={styles.securityText}>
+            <Text style={[styles.securityTitle, { color: colors.onSurface }]}>
+              Account security
+            </Text>
+            <Text style={[styles.securitySubtitle, { color: colors.onSurfaceVariant }]}>
+              Update your password
+            </Text>
+          </View>
+          <MaterialCommunityIcons
+            color={colors.onSurfaceVariant}
+            name="chevron-right"
+            size={21}
+          />
+        </Pressable>
+      </View>
     </View>
   );
 
@@ -805,11 +829,11 @@ export default function ProfileScreen() {
       <View style={styles.appBar}>
         <View>
           <Text style={[styles.appBarTitle, { color: colors.onBackground }]}>
-            My Profile
+            Profile
           </Text>
 
           <Text style={[styles.appBarSubtitle, { color: colors.onSurfaceVariant }]}>
-            Manage your account
+            Your account and property journey
           </Text>
         </View>
 
@@ -821,14 +845,6 @@ export default function ProfileScreen() {
               accessibilityLabel="Edit profile"
               onPress={startEditing}
               iconColor={colors.primary}
-            />
-
-            <IconButton
-              icon="logout"
-              mode="contained-tonal"
-              accessibilityLabel="Log out"
-              onPress={handleSignOut}
-              iconColor={colors.error}
             />
           </View>
         )}
@@ -847,8 +863,10 @@ export default function ProfileScreen() {
       {/* Loading */}
       {loading ? (
         <View style={styles.loadingContainer}>
+          <View style={styles.skeletonAvatar} />
+          <View style={styles.skeletonLineWide} />
+          <View style={styles.skeletonLineNarrow} />
           <ActivityIndicator size="large" color={colors.primary} />
-
           <Text style={[styles.loadingText, { color: colors.onSurfaceVariant }]}>
             Loading your profile...
           </Text>
@@ -866,19 +884,18 @@ export default function ProfileScreen() {
           >
             {renderHeader()}
 
-            <Card
-              mode="elevated"
-              style={[
-                styles.profileCard,
-                { backgroundColor: colors.surface },
-              ]}
-            >
-              <Card.Content style={styles.cardContent}>
-                {isEditing
-                  ? renderEditContent()
-                  : renderViewContent()}
-              </Card.Content>
-            </Card>
+            {isEditing ? (
+              <View
+                style={[
+                  styles.editCard,
+                  { backgroundColor: colors.surface },
+                ]}
+              >
+                {renderEditContent()}
+              </View>
+            ) : (
+              renderViewContent()
+            )}
 
             {isEditing && renderEditActions()}
 
@@ -897,12 +914,13 @@ export default function ProfileScreen() {
                 <Text style={[styles.logoutText, { color: colors.error }]}>
                   Sign out of your account
                 </Text>
+                <MaterialCommunityIcons
+                  color={colors.error}
+                  name="chevron-right"
+                  size={20}
+                />
               </Pressable>
             )}
-
-            <Text style={[styles.footerText, { color: colors.onSurfaceVariant }]}>
-              FIND YOUR PLACE. MAKE IT HOME.
-            </Text>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -967,6 +985,66 @@ function InfoRow({ icon, label, value }: InfoRowProps) {
         </Text>
       </View>
     </View>
+  );
+}
+
+type MarketplaceShortcutProps = {
+  description: string;
+  icon: MaterialIconName;
+  label: string;
+  onPress: () => void;
+};
+
+function MarketplaceShortcut({
+  description,
+  icon,
+  label,
+  onPress,
+}: MarketplaceShortcutProps) {
+  const theme = useTheme();
+  const colors = theme.colors;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.shortcutCard,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.outlineVariant,
+          opacity: pressed ? 0.78 : 1,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.shortcutIcon,
+          { backgroundColor: colors.secondaryContainer },
+        ]}
+      >
+        <MaterialCommunityIcons
+          color={colors.onSecondaryContainer}
+          name={icon}
+          size={21}
+        />
+      </View>
+      <Text style={[styles.shortcutLabel, { color: colors.onSurface }]}>
+        {label}
+      </Text>
+      <Text
+        numberOfLines={2}
+        style={[styles.shortcutDescription, { color: colors.onSurfaceVariant }]}
+      >
+        {description}
+      </Text>
+      <MaterialCommunityIcons
+        color={colors.primary}
+        name="arrow-top-right"
+        size={16}
+        style={styles.shortcutArrow}
+      />
+    </Pressable>
   );
 }
 
@@ -1041,23 +1119,23 @@ const styles = StyleSheet.create({
   },
 
   appBar: {
-    minHeight: 72,
+    minHeight: 76,
     paddingHorizontal: 20,
-    paddingVertical: 10,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
 
   appBarTitle: {
-    fontSize: 22,
+    fontSize: 27,
     fontWeight: '700',
-    letterSpacing: -0.5,
+    letterSpacing: -0.7,
   },
 
   appBarSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 13,
+    marginTop: 3,
   },
 
   appBarActions: {
@@ -1074,45 +1152,77 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 14,
+    paddingHorizontal: 28,
+    gap: 12,
   },
 
   loadingText: {
     fontSize: 13,
   },
 
+  skeletonAvatar: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: '#E8E7E3',
+  },
+
+  skeletonLineWide: {
+    width: 190,
+    height: 16,
+    marginTop: 6,
+    borderRadius: 8,
+    backgroundColor: '#E8E7E3',
+  },
+
+  skeletonLineNarrow: {
+    width: 130,
+    height: 12,
+    marginBottom: 8,
+    borderRadius: 6,
+    backgroundColor: '#E8E7E3',
+  },
+
   scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 36,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 32,
   },
 
   profileHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 28,
+    gap: 16,
+    marginBottom: 24,
+    paddingVertical: 8,
+  },
+
+  avatarGroup: {
+    width: 88,
+    alignItems: 'center',
   },
 
   avatarPressable: {
-    width: 116,
-    height: 116,
+    width: 82,
+    height: 82,
   },
 
   avatarOuter: {
-    width: 116,
-    height: 116,
-    padding: 5,
-    borderRadius: 58,
+    width: 82,
+    height: 82,
+    padding: 4,
+    borderRadius: 41,
     borderWidth: 1,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 7,
+    elevation: 2,
   },
 
   avatarInner: {
     flex: 1,
-    borderRadius: 54,
+    borderRadius: 37,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1124,81 +1234,180 @@ const styles = StyleSheet.create({
   },
 
   avatarInitials: {
-    fontSize: 34,
+    fontSize: 27,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 0.5,
   },
 
   cameraBadge: {
     position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 3,
+    right: -1,
+    bottom: -1,
+    width: 29,
+    height: 29,
+    borderRadius: 15,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   changePhotoText: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '600',
-    marginTop: 9,
+    marginTop: 5,
+  },
+
+  profileIdentity: {
+    flex: 1,
+    minWidth: 0,
   },
 
   profileName: {
     maxWidth: '100%',
-    marginTop: 15,
-    fontSize: 23,
-    lineHeight: 30,
+    fontSize: 21,
+    lineHeight: 27,
     fontWeight: '700',
-    textAlign: 'center',
+    textAlign: 'left',
   },
 
   profileEmail: {
     maxWidth: '100%',
-    marginTop: 5,
+    marginTop: 3,
     fontSize: 13,
-    textAlign: 'center',
+    textAlign: 'left',
   },
 
-  memberBadge: {
+  profileDescription: {
+    marginTop: 6,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+
+  journeySection: {
+    marginBottom: 20,
+  },
+
+  shortcutGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+
+  shortcutCard: {
+    width: '48%',
+    minHeight: 140,
+    padding: 14,
+    borderWidth: 1,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+
+  shortcutIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  shortcutLabel: {
+    marginTop: 12,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '700',
+  },
+
+  shortcutDescription: {
+    maxWidth: '95%',
+    marginTop: 4,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+
+  shortcutArrow: {
+    position: 'absolute',
+    top: 16,
+    right: 14,
+  },
+
+  accountCard: {
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E4E9E6',
+    borderRadius: 20,
+  },
+
+  accountHeading: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+  },
+
+  editLink: {
+    minHeight: 44,
+    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+
+  editLinkText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  securityLink: {
+    minHeight: 68,
+    marginTop: 12,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    marginTop: 13,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
   },
 
-  memberBadgeText: {
+  securityIcon: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  securityText: {
+    flex: 1,
+    gap: 3,
+  },
+
+  securityTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  securitySubtitle: {
     fontSize: 11,
-    fontWeight: '600',
   },
 
-  profileCard: {
-    borderRadius: 20,
-    overflow: 'hidden',
-    elevation: 2,
-  },
-
-  cardContent: {
+  editCard: {
     padding: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E4E9E6',
   },
 
   sectionTitleContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 18,
-    gap: 12,
+    flex: 1,
+    marginBottom: 16,
+    gap: 10,
   },
 
   sectionIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1209,12 +1418,13 @@ const styles = StyleSheet.create({
   },
 
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
   },
 
   sectionSubtitle: {
     fontSize: 11,
+    lineHeight: 15,
   },
 
   infoList: {
@@ -1222,17 +1432,17 @@ const styles = StyleSheet.create({
   },
 
   infoRow: {
-    minHeight: 76,
-    paddingVertical: 12,
+    minHeight: 66,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 13,
   },
 
   infoIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1255,37 +1465,6 @@ const styles = StyleSheet.create({
 
   sectionDivider: {
     marginVertical: 22,
-  },
-
-  listingsCard: {
-    minHeight: 82,
-    borderRadius: 15,
-    padding: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-
-  listingsIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  listingsText: {
-    flex: 1,
-    gap: 5,
-  },
-
-  listingsTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-
-  listingsSubtitle: {
-    fontSize: 11,
   },
 
   input: {
@@ -1311,12 +1490,6 @@ const styles = StyleSheet.create({
 
   helperText: {
     marginBottom: 7,
-  },
-
-  photoNoticeText: {
-    flex: 1,
-    fontSize: 11,
-    lineHeight: 17,
   },
 
   editActions: {
@@ -1353,12 +1526,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  footerText: {
-    textAlign: 'center',
-    marginTop: 12,
-    fontSize: 9,
-    letterSpacing: 2,
-    fontWeight: '600',
-    opacity: 0.65,
-  },
 });
