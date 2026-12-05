@@ -10,9 +10,33 @@ export interface NotificationSection {
   data: Notification[];
 }
 
+export type NotificationFilter = 'all' | 'unread' | 'messages' | 'property';
+
 export type NotificationRoute =
   | { pathname: '/chat/[id]'; params: { id: string } }
   | { pathname: '/property/[id]'; params: { id: string } };
+
+export function filterNotifications(
+  notifications: Notification[],
+  filter: NotificationFilter,
+): Notification[] {
+  switch (filter) {
+    case 'unread':
+      return notifications.filter((notification) => !notification.is_read);
+    case 'messages':
+      return notifications.filter(
+        (notification) => notification.type === 'new_message',
+      );
+    case 'property':
+      return notifications.filter(
+        (notification) => notification.type === 'favorite_added',
+      );
+    case 'all':
+      return notifications;
+    default:
+      return notifications;
+  }
+}
 
 export function iconForType(type: Notification['type']): NotificationIconName {
   switch (type) {

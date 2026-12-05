@@ -39,7 +39,7 @@ export function MessageInput({
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder="Write a message…"
+          placeholder="Ask about availability or a viewing…"
           placeholderTextColor={colors.placeholder}
           style={styles.input}
           multiline
@@ -47,8 +47,9 @@ export function MessageInput({
           editable={!sending}
           autoCorrect
           autoCapitalize="sentences"
-          textAlignVertical="center"
+          textAlignVertical="top"
           accessibilityLabel="Message input"
+          accessibilityHint="Your message will be sent in this property conversation."
         />
         {showCounter ? (
           <Text style={styles.counter}>
@@ -67,6 +68,7 @@ export function MessageInput({
         ]}
         accessibilityRole="button"
         accessibilityLabel={sending ? 'Sending message' : 'Send message'}
+        accessibilityState={{ disabled: !canSend }}
       >
         {sending ? (
           <ActivityIndicator size="small" color={colors.onPrimary} />
@@ -92,6 +94,11 @@ const styles = StyleSheet.create({
   inputWrap: {
     flex: 1,
     justifyContent: 'flex-end',
+    padding: 2,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceVariant,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.outlineVariant,
   },
   input: {
     ...typography.body,
@@ -100,9 +107,9 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'ios' ? 10 : 8,
     paddingBottom: Platform.OS === 'ios' ? 10 : 8,
     borderRadius: radius.lg,
-    backgroundColor: colors.surfaceVariant,
+    backgroundColor: 'transparent',
     maxHeight: 120,
-    minHeight: 40,
+    minHeight: 48,
   },
   counter: {
     ...typography.caption,
@@ -112,8 +119,8 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
   },
   sendButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',

@@ -4,6 +4,7 @@ import {
   Alert,
   Pressable,
   RefreshControl,
+  ScrollView,
   SectionList,
   StyleSheet,
   Text,
@@ -18,8 +19,10 @@ import { useRouter } from 'expo-router';
 import { useNotifications } from '../context/NotificationContext';
 import type { Notification } from '../types/notification';
 import {
+  filterNotifications,
   getNotificationRoute,
   groupNotificationsByDate,
+  type NotificationFilter,
   type NotificationSection,
 } from '../utils/notifications';
 import { NotificationListItem } from '../components/notifications/NotificationListItem';
@@ -28,11 +31,17 @@ import {
   NotificationsErrorState,
   NotificationsSkeleton,
 } from '../components/notifications/NotificationsStates';
-import { theme, spacing, typography } from '../theme';
+import { theme, spacing, radius, typography } from '../theme';
 
 const colors = theme.colors;
 
 const ItemSeparator = () => <View style={styles.separator} />;
+const filters: Array<{ label: string; value: NotificationFilter }> = [
+  { label: 'All', value: 'all' },
+  { label: 'Unread', value: 'unread' },
+  { label: 'Messages', value: 'messages' },
+  { label: 'Property', value: 'property' },
+];
 
 export default function NotificationsScreen() {
   const {
@@ -49,10 +58,15 @@ export default function NotificationsScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<NotificationFilter>('all');
 
+  const visibleNotifications = useMemo(
+    () => filterNotifications(notifications, activeFilter),
+    [activeFilter, notifications],
+  );
   const sections = useMemo(
-    () => groupNotificationsByDate(notifications),
-    [notifications],
+    () => groupNotificationsByDate(visibleNotifications),
+    [visibleNotifications],
   );
 
   const handlePress = useCallback(
@@ -82,6 +96,11 @@ export default function NotificationsScreen() {
     }
   }, [refresh]);
 
+  const handleBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/index' as never);
+  }, [router]);
+
   const handleMarkAll = useCallback(async () => {
     if (markingAll || unreadCount === 0) return;
     setMarkingAll(true);
@@ -107,13 +126,14 @@ export default function NotificationsScreen() {
   // -------------------- states --------------------
 
   if (loading && notifications.length === 0) {
-    return <NotificationsSkeleton />;
+    return <NotificationsSkeleton onBack={handleBack} />;
   }
 
   if (error && notifications.length === 0) {
     return (
       <NotificationsErrorState
         message={error}
+        onBack={handleBack}
         onRetry={() => void handleRefresh()}
         retrying={refreshing}
       />
@@ -123,6 +143,7 @@ export default function NotificationsScreen() {
   if (notifications.length === 0) {
     return (
       <NotificationsEmptyState
+        onBack={handleBack}
         onRefresh={() => void handleRefresh()}
         refreshing={refreshing}
       />
@@ -136,36 +157,109 @@ export default function NotificationsScreen() {
       <StatusBar style="dark" />
 
       <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Notifications</Text>
-          <Text style={styles.headerSubtitle}>
-            {unreadCount > 0 ? `${unreadCount} unread` : 'All read'}
-          </Text>
-        </View>
-
-        {unreadCount > 0 ? (
+        <View style={styles.headerTopRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Mark all notifications as read"
-            accessibilityState={{ disabled: markingAll }}
-            disabled={markingAll}
-            onPress={() => void handleMarkAll()}
+            accessibilityLabel="Back to property discovery"
+            onPress={handleBack}
             style={({ pressed }) => [
-              styles.markAllButton,
-              (pressed || markingAll) && styles.markAllButtonPressed,
+              styles.headerIconButton,
+              pressed && styles.markAllButtonPressed,
             ]}
           >
-            {markingAll ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <>
-                <Ionicons name="checkmark-done-outline" size={16} color={colors.primary} />
-                <Text style={styles.markAllText}>Mark all read</Text>
-              </>
-            )}
+            <Ionicons name="arrow-back" size={22} color={colors.onSurface} />
           </Pressable>
-        ) : null}
+          <Text style={styles.headerTitle}>Notifications</Text>
+          {unreadCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Mark all notifications as read"
+              accessibilityState={{ disabled: markingAll }}
+              disabled={markingAll}
+              onPress={() => void handleMarkAll()}
+              style={({ pressed }) => [
+                styles.markAllButton,
+                (pressed || markingAll) && styles.markAllButtonPressed,
+              ]}
+            >
+              {markingAll ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <>
+                  <Ionicons
+                    name="checkmark-done-outline"
+                    size={18}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.markAllText}>Mark read</Text>
+                </>
+              )}
+            </Pressable>
+          ) : null}
+        </View>
+        <Text style={styles.headerSubtitle} numberOfLines={1}>
+          {unreadCount > 0
+            ? `${unreadCount} unread · Messages and property activity`
+            : 'Messages and property activity, all in one place'}
+        </Text>
       </View>
+
+      <ScrollView
+        horizontal
+        style={styles.filterScroll}
+        contentContainerStyle={styles.filterList}
+        showsHorizontalScrollIndicator={false}
+        accessibilityLabel="Filter notifications"
+      >
+        {filters.map((filter) => {
+          const selected = activeFilter === filter.value;
+          const count = filter.value === 'unread' ? unreadCount : undefined;
+          return (
+            <Pressable
+              key={filter.value}
+              accessibilityRole="button"
+              accessibilityLabel={
+                count === undefined
+                  ? `${filter.label} notifications`
+                  : `${filter.label} notifications, ${count}`
+              }
+              accessibilityState={{ selected }}
+              hitSlop={{ top: 4, bottom: 4 }}
+              onPress={() => setActiveFilter(filter.value)}
+              style={({ pressed }) => [
+                styles.filterTouchArea,
+                pressed && styles.filterChipPressed,
+              ]}
+            >
+              <View
+                style={[
+                  styles.filterChip,
+                  selected && styles.filterChipSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    selected && styles.filterTextSelected,
+                  ]}
+                >
+                  {filter.label}
+                </Text>
+                {count !== undefined && count > 0 ? (
+                  <Text
+                    style={[
+                      styles.filterCount,
+                      selected && styles.filterCountSelected,
+                    ]}
+                  >
+                    {count}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {error ? (
         <View style={styles.inlineError}>
@@ -181,29 +275,76 @@ export default function NotificationsScreen() {
           >
             <Ionicons name="close" size={16} color={colors.error} />
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading notifications"
+            hitSlop={8}
+            onPress={() => void handleRefresh()}
+          >
+            <Text style={styles.retryText}>Retry</Text>
+          </Pressable>
         </View>
       ) : null}
 
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        renderSectionHeader={({ section }) => (
-          <Text style={styles.sectionHeader}>{section.title}</Text>
-        )}
-        stickySectionHeadersEnabled={false}
-        ItemSeparatorComponent={ItemSeparator}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void handleRefresh()}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-      />
+      {visibleNotifications.length === 0 ? (
+        <View style={styles.filteredEmpty}>
+          <View style={styles.filteredEmptyIcon}>
+            <Ionicons
+              name={activeFilter === 'messages' ? 'chatbubble-outline' : 'home-outline'}
+              size={25}
+              color={colors.primary}
+            />
+          </View>
+          <Text style={styles.filteredEmptyTitle}>
+            {activeFilter === 'unread'
+              ? 'You’re all caught up'
+              : 'No updates in this filter'}
+          </Text>
+          <Text style={styles.filteredEmptyText}>
+            {activeFilter === 'unread'
+              ? 'New messages and property activity will appear here.'
+              : 'Try another category to see more activity.'}
+          </Text>
+          {activeFilter !== 'all' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setActiveFilter('all')}
+              style={({ pressed }) => [
+                styles.showAllButton,
+                pressed && styles.markAllButtonPressed,
+              ]}
+            >
+              <Text style={styles.showAllText}>Show all notifications</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <SectionList
+          style={styles.list}
+          sections={sections}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          renderSectionHeader={({ section }) => (
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{section.title}</Text>
+              <View style={styles.sectionRule} />
+            </View>
+          )}
+          stickySectionHeadersEnabled={false}
+          ItemSeparatorComponent={ItemSeparator}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.listContent}
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void handleRefresh()}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -215,43 +356,106 @@ const styles = StyleSheet.create({
   },
 
   header: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    paddingBottom: 0,
+  },
+  headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
     gap: spacing.md,
   },
-  headerText: {
-    flex: 1,
+  headerIconButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
   },
   headerTitle: {
-    ...theme.fonts.headlineSmall,
+    ...theme.fonts.titleLarge,
+    flex: 1,
     color: colors.onBackground,
   },
   headerSubtitle: {
     ...typography.caption,
     color: colors.secondary,
-    marginTop: 2,
+    marginTop: 0,
+    lineHeight: 18,
+    marginLeft: 44 + spacing.md,
   },
   markAllButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
+    justifyContent: 'center',
+    gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    borderRadius: 18,
+    borderRadius: radius.full,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+  markAllText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontWeight: '700',
   },
   markAllButtonPressed: {
     opacity: 0.7,
   },
-  markAllText: {
+
+  filterList: {
+    height: 30,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 0,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  filterScroll: {
+    height: 30,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  filterTouchArea: {
+    height: 30,
+    justifyContent: 'center',
+  },
+  filterChip: {
+    height: 30,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderRadius: radius.full,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+  filterChipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  filterChipPressed: {
+    opacity: 0.78,
+  },
+  filterText: {
+    ...theme.fonts.labelLarge,
+    color: colors.onSurface,
+  },
+  filterTextSelected: {
+    color: colors.onPrimary,
+  },
+  filterCount: {
     ...typography.caption,
-    fontWeight: '600',
-    color: colors.primary,
+    minWidth: 18,
+    textAlign: 'center',
+    color: colors.secondary,
+    fontWeight: '700',
+  },
+  filterCountSelected: {
+    color: colors.onPrimary,
   },
 
   inlineError: {
@@ -262,7 +466,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: 12,
+    borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.error,
   },
@@ -271,21 +475,76 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.error,
   },
+  retryText: {
+    ...theme.fonts.labelLarge,
+    color: colors.error,
+  },
 
   listContent: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxl,
+    flexGrow: 1,
+  },
+  list: {
+    flex: 1,
   },
   separator: {
     height: spacing.sm,
   },
   sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingTop: 0,
+    paddingBottom: spacing.xs,
+  },
+  sectionTitle: {
     ...typography.caption,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.secondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
+  },
+  sectionRule: {
+    height: StyleSheet.hairlineWidth,
+    flex: 1,
+    backgroundColor: colors.outlineVariant,
+  },
+  filteredEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.xxl,
+  },
+  filteredEmptyIcon: {
+    width: 58,
+    height: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
+  filteredEmptyTitle: {
+    ...theme.fonts.titleMedium,
+    color: colors.onBackground,
+    textAlign: 'center',
+  },
+  filteredEmptyText: {
+    ...typography.body,
+    marginTop: spacing.xs,
+    textAlign: 'center',
+  },
+  showAllButton: {
+    minHeight: 44,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+  },
+  showAllText: {
+    ...theme.fonts.labelLarge,
+    color: colors.onPrimary,
   },
 });

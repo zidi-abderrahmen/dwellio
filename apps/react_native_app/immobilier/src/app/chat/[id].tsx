@@ -27,6 +27,11 @@ import { theme, spacing, radius, typography } from '../../theme';
 
 const colors = theme.colors;
 const LOAD_OLDER_THRESHOLD = 120;
+const quickQuestions = [
+  'Is this home still available?',
+  'Can I arrange a viewing?',
+  'Could you share more details?',
+];
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,6 +72,8 @@ export default function ChatScreen() {
 
   const displayName = counterpart?.full_name?.trim() || 'Conversation';
   const propertyTitle = chat?.properties?.title ?? 'Untitled property';
+  const counterpartRole =
+    chat && userId === chat.buyer_id ? 'Listing contact' : 'Buyer';
 
   // --------------------------------------------------
   // Navigation
@@ -175,6 +182,8 @@ export default function ChatScreen() {
     return (
       <SafeAreaView style={styles.stateScreen} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
+        <View style={styles.loadingAvatar} />
+        <View style={styles.loadingLine} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.stateText}>Loading conversation…</Text>
       </SafeAreaView>
@@ -185,7 +194,10 @@ export default function ChatScreen() {
     return (
       <SafeAreaView style={styles.stateScreen} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
-        <Ionicons name="alert-circle-outline" size={48} color={colors.error} />
+        <View style={styles.emptyIcon}>
+          <Ionicons name="chatbubble-outline" size={27} color={colors.error} />
+        </View>
+        <Text style={styles.errorTitle}>We couldn’t open this conversation</Text>
         <Text style={styles.errorText}>
           {loadError ?? 'This conversation could not be found.'}
         </Text>
@@ -209,6 +221,7 @@ export default function ChatScreen() {
 
       <ChatHeader
         displayName={displayName}
+        counterpartRole={counterpartRole}
         propertyTitle={propertyTitle}
         avatarUrl={counterpart?.avatar_url ?? null}
         onBack={handleBack}
@@ -216,8 +229,8 @@ export default function ChatScreen() {
       />
 
       {sendError ? (
-        <View style={styles.errorBanner}>
-          <Ionicons name="alert-circle" size={16} color={colors.onPrimary} />
+        <View accessibilityRole="alert" style={styles.errorBanner}>
+          <Ionicons name="alert-circle-outline" size={18} color={colors.error} />
           <Text style={styles.errorBannerText} numberOfLines={2}>
             {sendError}
           </Text>
@@ -248,15 +261,40 @@ export default function ChatScreen() {
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Ionicons
-              name="chatbubble-ellipses-outline"
-              size={52}
-              color={colors.placeholder}
-            />
-            <Text style={styles.emptyTitle}>Say hello 👋</Text>
+            <View style={styles.emptyIcon}>
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={27}
+                color={colors.primary}
+              />
+            </View>
+            <Text style={styles.emptyTitle}>Start with a quick question</Text>
             <Text style={styles.emptyText}>
-              This is the start of your conversation about “{propertyTitle}”.
+              Your message will stay connected to {propertyTitle}.
             </Text>
+            {draft.trim().length === 0 ? (
+              <View style={styles.quickQuestions}>
+                {quickQuestions.map((question) => (
+                  <Pressable
+                    key={question}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Use message: ${question}`}
+                    onPress={() => setDraft(question)}
+                    style={({ pressed }) => [
+                      styles.quickQuestion,
+                      pressed && styles.quickQuestionPressed,
+                    ]}
+                  >
+                    <Text style={styles.quickQuestionText}>{question}</Text>
+                    <Ionicons
+                      name="arrow-up"
+                      size={15}
+                      color={colors.primary}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
           </View>
         }
       />
@@ -283,19 +321,37 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     backgroundColor: colors.background,
   },
+  loadingAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
+  loadingLine: {
+    width: 210,
+    height: 14,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
   stateText: { ...typography.body, color: colors.secondary },
-  errorText: {
-    ...typography.body,
-    color: colors.error,
+  errorTitle: {
+    ...theme.fonts.titleLarge,
+    color: colors.onBackground,
     textAlign: 'center',
   },
+  errorText: {
+    ...typography.body,
+    color: colors.secondary,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
   primaryButton: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: spacing.xl,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: colors.primary,
-    borderRadius: radius.md,
+    borderRadius: radius.full,
     marginTop: spacing.sm,
   },
   primaryButtonText: {
@@ -307,21 +363,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.error,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: '#FCEAE8',
   },
   errorBannerText: {
-    ...typography.body,
-    color: colors.onPrimary,
+    ...typography.caption,
+    color: colors.error,
     flex: 1,
-    fontSize: 13,
+    lineHeight: 18,
   },
 
-  list: { flex: 1 },
+  list: { flex: 1, backgroundColor: colors.background },
   listContent: {
     paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
+    paddingBottom: spacing.lg,
+    flexGrow: 1,
   },
 
   loadingOlder: {
@@ -330,16 +390,57 @@ const styles = StyleSheet.create({
   },
 
   emptyContainer: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
     gap: spacing.sm,
   },
-  emptyTitle: { ...theme.fonts.titleLarge, color: colors.onBackground },
+  emptyIcon: {
+    width: 58,
+    height: 58,
+    marginBottom: spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.secondaryContainer,
+  },
+  emptyTitle: {
+    ...theme.fonts.titleLarge,
+    color: colors.onBackground,
+    textAlign: 'center',
+  },
   emptyText: {
     ...typography.body,
     color: colors.secondary,
     textAlign: 'center',
+    lineHeight: 21,
+  },
+  quickQuestions: {
+    width: '100%',
+    marginTop: spacing.md,
+    gap: spacing.sm,
+  },
+  quickQuestion: {
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+  },
+  quickQuestionPressed: {
+    opacity: 0.75,
+  },
+  quickQuestionText: {
+    ...typography.body,
+    flex: 1,
+    color: colors.onSurface,
+    fontSize: 13,
   },
 });
