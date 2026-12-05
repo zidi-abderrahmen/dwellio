@@ -34,6 +34,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   String? _email;
   String? _avatarUrl;
+  String? _loadError;
+  bool _emailVerified = false;
+  bool _phoneVerified = false;
+  DateTime? _memberSince;
 
   /// Image chosen from the phone gallery, not uploaded yet.
   XFile? _pickedImage;
@@ -64,12 +68,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   // -----------------------------------------------
 
   Future<void> _loadProfile() async {
-    // Email still comes from Supabase Auth.
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+
     final authService = ref.read(authServiceProvider);
-    _email = authService.currentUser?.email;
+    final user = authService.currentUser;
+    _email = user?.email;
+    _emailVerified = user?.emailConfirmedAt != null;
+    _memberSince = user == null ? null : DateTime.tryParse(user.createdAt);
 
     try {
-      // Profile information comes from public.profiles.
       final profile = await ref.read(profileServiceProvider).getMyProfile();
 
       if (!mounted) return;
@@ -82,12 +92,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _resetControllers();
       });
     } on ProfileFailure catch (e) {
-      _showMessage(e.message);
+      _loadError = e.message;
     } finally {
       if (mounted) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _phoneVerified =
+              user?.phoneConfirmedAt != null &&
+              _normalizedPhone(user?.phone) != null &&
+              _normalizedPhone(user?.phone) == _normalizedPhone(_savedPhone);
+        });
       }
     }
+  }
+
+  String? _normalizedPhone(String? phone) {
+    final digits = phone?.replaceAll(RegExp(r'\D'), '');
+    return digits == null || digits.isEmpty ? null : digits;
   }
 
   void _resetControllers() {
@@ -195,6 +216,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _savedPhone = savedProfile.phone ?? '';
         _savedBio = savedProfile.bio ?? '';
         _avatarUrl = savedProfile.avatarUrl;
+        final authUser = ref.read(authServiceProvider).currentUser;
+        _phoneVerified =
+            authUser?.phoneConfirmedAt != null &&
+            _normalizedPhone(authUser?.phone) != null &&
+            _normalizedPhone(authUser?.phone) == _normalizedPhone(_savedPhone);
         _pickedImage = null;
         _pickedImageBytes = null;
         _passwordController.clear();
@@ -246,8 +272,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               : null);
 
     final avatar = Container(
-      width: 104,
-      height: 104,
+      width: 80,
+      height: 80,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -266,7 +292,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         backgroundImage: image,
         onBackgroundImageError: image == null ? null : (_, _) {},
         child: image == null
-            ? const Icon(Icons.person, size: 48, color: AppColors.placeholder)
+            ? Text(
+                _savedFullName.trim().isEmpty
+                    ? '?'
+                    : _savedFullName.trim()[0].toUpperCase(),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              )
             : null,
       ),
     );
@@ -282,8 +316,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: _saving ? null : _pickAvatar,
           customBorder: const CircleBorder(),
           child: SizedBox(
-            width: 104,
-            height: 104,
+            width: 80,
+            height: 80,
             child: Stack(
               children: [
                 avatar,
@@ -291,8 +325,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   right: 0,
                   bottom: 0,
                   child: Container(
-                    width: 36,
-                    height: 36,
+                    width: 30,
+                    height: 30,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: AppColors.primary,
@@ -322,19 +356,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Column(
       children: [
         _buildAvatar(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Text(
           name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontFamily: AppFontConfig.fontFamily,
-            fontSize: 22,
-            fontWeight: FontWeight.w500,
-            height: 28 / 22,
-            color: AppColors.onBackground,
-          ),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
         if (_email != null) ...[
           const SizedBox(height: 4),
@@ -343,17 +372,61 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontFamily: AppFontConfig.fontFamily,
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-              height: 20 / 14,
-              letterSpacing: 0.25,
-              color: AppColors.secondary,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.secondary),
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildProfileOverview() {
+    final name = _savedFullName.trim().isEmpty
+        ? 'Your profile'
+        : _savedFullName.trim();
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          _buildAvatar(),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (_memberSince != null) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    'Member since ${MaterialLocalizations.of(context).formatMediumDate(_memberSince!)}',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.secondary),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                _StatusPill(
+                  label: _emailVerified
+                      ? 'Email verified'
+                      : 'Email not verified',
+                  verified: _emailVerified,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -393,17 +466,294 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildMyListingsAction() {
-    return Card(
-      margin: EdgeInsets.zero,
-      color: AppColors.surface,
-      child: ListTile(
-        leading: const Icon(Icons.home_work_outlined, color: AppColors.primary),
-        title: const Text('My listings'),
-        subtitle: const Text('View the properties you have published'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push(AppRoutes.myListings),
+  Widget _buildProfileProgress() {
+    final completed = [
+      _savedFullName.trim().isNotEmpty,
+      _avatarUrl?.trim().isNotEmpty == true,
+      _savedPhone.trim().isNotEmpty,
+      _savedBio.trim().isNotEmpty,
+    ].where((value) => value).length;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF3F4),
+        borderRadius: BorderRadius.circular(20),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.auto_awesome_outlined,
+                color: AppColors.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'Profile details',
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                '$completed of 4',
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: AppColors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: completed / 4,
+              minHeight: 7,
+              backgroundColor: AppColors.surface,
+              color: AppColors.accent,
+            ),
+          ),
+          const SizedBox(height: 9),
+          Text(
+            completed == 4
+                ? 'Your profile details are complete.'
+                : 'A photo and a short bio can help others recognize you.',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.secondary),
+          ),
+          if (completed < 4) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: _startEditing,
+                child: const Text('Add profile details'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeading(String title, {String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 24, 2, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.secondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSurfaceCard({required Widget child}) {
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: AppColors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  Widget _buildVerificationCard() {
+    return _buildSurfaceCard(
+      child: Column(
+        children: [
+          _VerificationRow(
+            icon: Icons.email_outlined,
+            label: 'Email address',
+            detail: _email?.trim().isNotEmpty == true
+                ? _email!
+                : 'No email address available',
+            verified: _emailVerified,
+          ),
+          const Divider(height: 1, indent: 58),
+          _VerificationRow(
+            icon: Icons.phone_outlined,
+            label: 'Contact phone',
+            detail: _savedPhone.trim().isEmpty
+                ? 'Add a phone number to your profile'
+                : _savedPhone.trim(),
+            verified: _phoneVerified,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActivityCard() {
+    return _buildSurfaceCard(
+      child: Column(
+        children: [
+          _buildNavigationRow(
+            icon: Icons.favorite_border_rounded,
+            title: 'Saved homes',
+            subtitle: 'Return to properties you have saved',
+            onTap: () => context.go(AppRoutes.favorites),
+          ),
+          const Divider(height: 1, indent: 58),
+          _buildNavigationRow(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'Messages',
+            subtitle: 'Continue conversations with owners',
+            onTap: () => context.go(AppRoutes.chats),
+          ),
+          const Divider(height: 1, indent: 58),
+          _buildNavigationRow(
+            icon: Icons.home_work_outlined,
+            title: 'My listings',
+            subtitle: 'Manage properties you have published',
+            onTap: () => context.push(AppRoutes.myListings),
+          ),
+          const Divider(height: 1, indent: 58),
+          _buildNavigationRow(
+            icon: Icons.notifications_none_rounded,
+            title: 'Notifications',
+            subtitle: 'View recent account and property updates',
+            onTap: () => context.push(AppRoutes.notifications),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavigationRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      minVerticalPadding: 12,
+      leading: Icon(icon, color: AppColors.primary),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
+    );
+  }
+
+  Widget _buildSecurityCard() {
+    return _buildSurfaceCard(
+      child: _buildNavigationRow(
+        icon: Icons.lock_outline_rounded,
+        title: 'Password and sign-in',
+        subtitle: 'Change your password',
+        onTap: _startEditing,
+      ),
+    );
+  }
+
+  Future<void> _confirmSignOut() async {
+    final shouldSignOut = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'You can sign back in to access your saved homes and messages.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (shouldSignOut == true && mounted) await _signOut();
+  }
+
+  Widget _buildLoadError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.person_off_outlined,
+              size: 44,
+              color: AppColors.secondary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Your profile could not be loaded',
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _loadError ?? 'Please try again.',
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.secondary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: _loadProfile,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Container(
+          height: 128,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(24),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          height: 105,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        const SizedBox(height: 28),
+        for (var index = 0; index < 3; index++) ...[
+          Container(
+            height: 68,
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -573,61 +923,182 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        title: const Text(
-          'Profile',
-          style: TextStyle(
-            fontFamily: AppFontConfig.fontFamily,
-            fontSize: 22,
-            fontWeight: FontWeight.w500,
-            height: 28 / 22,
-            color: AppColors.onBackground,
-          ),
+        title: Text(
+          _isEditing ? 'Edit profile' : 'Profile',
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
         ),
-        actions: _isEditing
-            ? null
-            : [
-                IconButton(
-                  tooltip: 'Edit profile',
-                  onPressed: _loading ? null : _startEditing,
-                  icon: const Icon(Icons.edit_outlined),
-                ),
-                IconButton(
-                  tooltip: 'Log out',
-                  onPressed: _loading ? null : _signOut,
-                  icon: const Icon(Icons.logout),
-                ),
-              ],
+        actions: [
+          if (_isEditing)
+            TextButton(
+              onPressed: _saving ? null : _cancelEditing,
+              child: const Text('Cancel'),
+            )
+          else
+            IconButton(
+              tooltip: 'Edit profile',
+              onPressed: _loading ? null : _startEditing,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+        ],
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              )
+            ? _buildLoadingState()
+            : _loadError != null
+            ? _buildLoadError()
             : Form(
                 key: _formKey,
                 child: ListView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                  children: [
-                    _buildHeader(),
-                    const SizedBox(height: 24),
-                    AuthCard(
-                      child: _isEditing
-                          ? _buildEditContent()
-                          : _buildViewContent(),
-                    ),
-                    if (!_isEditing) ...[
-                      const SizedBox(height: 16),
-                      _buildMyListingsAction(),
-                    ],
-                    if (_isEditing) ...[
-                      const SizedBox(height: 24),
-                      _buildEditActions(),
-                    ],
-                  ],
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  children: _isEditing
+                      ? [
+                          _buildHeader(),
+                          const SizedBox(height: 24),
+                          _buildSectionHeading(
+                            'Personal details',
+                            subtitle:
+                                'Choose what other people see on your profile.',
+                          ),
+                          AuthCard(child: _buildEditContent()),
+                          const SizedBox(height: 24),
+                          _buildEditActions(),
+                        ]
+                      : [
+                          _buildProfileOverview(),
+                          const SizedBox(height: 16),
+                          _buildProfileProgress(),
+                          _buildSectionHeading(
+                            'Trust & verification',
+                            subtitle: 'Verified contact details help people reach you with confidence.',
+                          ),
+                          _buildVerificationCard(),
+                          _buildSectionHeading('Profile details'),
+                          _buildSurfaceCard(child: _buildViewContent()),
+                          _buildSectionHeading('Your activity'),
+                          _buildActivityCard(),
+                          _buildSectionHeading(
+                            'Account & security',
+                            subtitle: 'Keep your sign-in details up to date.',
+                          ),
+                          _buildSecurityCard(),
+                          const SizedBox(height: 20),
+                          OutlinedButton.icon(
+                            onPressed: _confirmSignOut,
+                            icon: const Icon(Icons.logout_rounded),
+                            label: const Text('Sign out'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.error,
+                              side: BorderSide(
+                                color: AppColors.error.withValues(alpha: 0.35),
+                              ),
+                              minimumSize: const Size.fromHeight(52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                          ),
+                        ],
                 ),
               ),
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.verified});
+
+  final String label;
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = verified
+        ? const Color(0xFF245D43)
+        : const Color(0xFF765515);
+    final background = verified
+        ? const Color(0xFFE7F3EA)
+        : const Color(0xFFFFF3DB);
+
+    return Semantics(
+      label: '$label status',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              verified ? Icons.verified_rounded : Icons.info_outline_rounded,
+              size: 14,
+              color: foreground,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VerificationRow extends StatelessWidget {
+  const _VerificationRow({
+    required this.icon,
+    required this.label,
+    required this.detail,
+    required this.verified,
+  });
+
+  final IconData icon;
+  final String label;
+  final String detail;
+  final bool verified;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.secondary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.secondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _StatusPill(
+            label: verified ? 'Verified' : 'Not verified',
+            verified: verified,
+          ),
+        ],
       ),
     );
   }
