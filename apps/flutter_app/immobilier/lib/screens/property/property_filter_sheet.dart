@@ -92,19 +92,28 @@ class _PropertyFilterSheetState extends State<PropertyFilterSheet> {
     Navigator.of(context).pop(const PropertyFilters());
   }
 
-  InputDecoration _decoration(String label) {
+  InputDecoration _decoration(
+    String label, {
+    String? hintText,
+    Widget? prefixIcon,
+    String? suffixText,
+  }) {
     return InputDecoration(
       labelText: label,
+      hintText: hintText,
+      prefixIcon: prefixIcon,
+      suffixText: suffixText,
       filled: true,
       fillColor: AppColors.surface,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: AppColors.outline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: AppColors.primary),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
     );
   }
@@ -112,150 +121,279 @@ class _PropertyFilterSheetState extends State<PropertyFilterSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.92;
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxSheetHeight),
+          child: Material(
+            color: AppColors.background,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: MainAxisSize.max,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.outline,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Filters',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppColors.onBackground,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _cityController,
-                  textInputAction: TextInputAction.next,
-                  decoration: _decoration('City'),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _minPriceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                  child: Column(
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.outline,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ],
-                        validator: _validatePrice,
-                        onChanged: (_) {
-                          if (_rangeError != null) {
-                            setState(() => _rangeError = null);
-                          }
-                        },
-                        decoration: _decoration('Minimum price'),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _maxPriceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Filters',
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        color: AppColors.onBackground,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Fine-tune your property search',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: AppColors.secondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _resetFilters,
+                            child: const Text('Reset'),
+                          ),
+                          IconButton(
+                            tooltip: 'Close filters',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close),
+                          ),
                         ],
-                        validator: _validatePrice,
-                        onChanged: (_) {
-                          if (_rangeError != null) {
-                            setState(() => _rangeError = null);
-                          }
-                        },
-                        decoration: _decoration('Maximum price'),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                if (_rangeError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _rangeError!,
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontSize: 12,
+                Flexible(
+                  child: Form(
+                    key: _formKey,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildSectionHeading(
+                            'Location',
+                            'Search within a city',
+                          ),
+                          const SizedBox(height: 10),
+                          TextFormField(
+                            controller: _cityController,
+                            textInputAction: TextInputAction.next,
+                            onChanged: (_) => setState(() {}),
+                            decoration:
+                                _decoration(
+                                  'City',
+                                  hintText: 'e.g. Tunis',
+                                  prefixIcon: const Icon(Icons.search),
+                                ).copyWith(
+                                  suffixIcon: _cityController.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'Clear city',
+                                          onPressed: () {
+                                            _cityController.clear();
+                                            setState(() {});
+                                          },
+                                          icon: const Icon(Icons.close),
+                                        ),
+                                ),
+                          ),
+                          const SizedBox(height: 24),
+                          _buildSectionHeading(
+                            'Looking for',
+                            'Choose a transaction type',
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _listingTypeChip(null, 'Any'),
+                              for (final type in ListingType.values)
+                                _listingTypeChip(type, _listingTypeLabel(type)),
+                            ],
+                          ),
+                          const SizedBox(height: 24),
+                          _buildSectionHeading(
+                            'Property type',
+                            'Choose one property type',
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _propertyTypeChip(null, 'Any type'),
+                              for (final type in PropertyType.values)
+                                _propertyTypeChip(
+                                  type,
+                                  _propertyTypeLabel(type),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 24),
+                          _buildSectionHeading(
+                            'Price range',
+                            'Enter a minimum, maximum, or both',
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _minPriceController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'[0-9.]'),
+                                    ),
+                                  ],
+                                  validator: _validatePrice,
+                                  onChanged: (_) {
+                                    if (_rangeError != null) {
+                                      setState(() => _rangeError = null);
+                                    }
+                                  },
+                                  decoration: _decoration(
+                                    'Minimum',
+                                    hintText: 'No minimum',
+                                    suffixText: 'TND',
+                                  ),
+                                ),
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10),
+                                child: Icon(
+                                  Icons.remove,
+                                  color: AppColors.secondary,
+                                ),
+                              ),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _maxPriceController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'[0-9.]'),
+                                    ),
+                                  ],
+                                  validator: _validatePrice,
+                                  onChanged: (_) {
+                                    if (_rangeError != null) {
+                                      setState(() => _rangeError = null);
+                                    }
+                                  },
+                                  decoration: _decoration(
+                                    'Maximum',
+                                    hintText: 'No maximum',
+                                    suffixText: 'TND',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_rangeError != null) ...[
+                            const SizedBox(height: 8),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _rangeError!,
+                                style: const TextStyle(
+                                  color: AppColors.error,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                ],
-                const SizedBox(height: 16),
-                DropdownButtonFormField<PropertyType?>(
-                  initialValue: _propertyType,
-                  decoration: _decoration('Property type'),
-                  items: [
-                    const DropdownMenuItem<PropertyType?>(
-                      value: null,
-                      child: Text('Any type'),
-                    ),
-                    for (final type in PropertyType.values)
-                      DropdownMenuItem<PropertyType?>(
-                        value: type,
-                        child: Text(_propertyTypeLabel(type)),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    setState(() => _propertyType = value);
-                  },
                 ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<ListingType?>(
-                  initialValue: _listingType,
-                  decoration: _decoration('Listing type'),
-                  items: [
-                    const DropdownMenuItem<ListingType?>(
-                      value: null,
-                      child: Text('Any listing'),
+                const Divider(height: 1),
+                SafeArea(
+                  top: false,
+                  minimum: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: FilledButton.icon(
+                      onPressed: _applyFilters,
+                      icon: const Icon(Icons.search),
+                      label: const Text('Show results'),
                     ),
-                    for (final type in ListingType.values)
-                      DropdownMenuItem<ListingType?>(
-                        value: type,
-                        child: Text(_listingTypeLabel(type)),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    setState(() => _listingType = value);
-                  },
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _applyFilters,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.onPrimary,
                   ),
-                  child: const Text('Apply Filters'),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _resetFilters,
-                  child: const Text('Reset'),
                 ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSectionHeading(String title, String subtitle) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: AppColors.secondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _listingTypeChip(ListingType? type, String label) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: _listingType == type,
+      onSelected: (_) => setState(() => _listingType = type),
+      showCheckmark: false,
+    );
+  }
+
+  Widget _propertyTypeChip(PropertyType? type, String label) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: _propertyType == type,
+      onSelected: (_) => setState(() => _propertyType = type),
+      showCheckmark: false,
     );
   }
 
@@ -272,7 +410,7 @@ class _PropertyFilterSheetState extends State<PropertyFilterSheet> {
 
   String _listingTypeLabel(ListingType type) {
     return switch (type) {
-      ListingType.sale => 'Sale',
+      ListingType.sale => 'Buy',
       ListingType.rent => 'Rent',
     };
   }
