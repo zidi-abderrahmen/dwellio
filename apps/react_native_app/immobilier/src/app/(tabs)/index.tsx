@@ -1,24 +1,34 @@
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
+  Platform,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type ListRenderItemInfo,
 } from 'react-native';
+import { Image } from 'expo-image';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import MapView, { Marker, type Region } from 'react-native-maps';
 
-import PropertyCard from '../../components/PropertyCard';
 import PropertyFilterSheet from '../../components/property/PropertyFilterSheet';
 import { AppLogo } from '../../components/AppLogo';
 import { theme, spacing, radius, typography } from '../../theme';
@@ -26,10 +36,39 @@ import { getCurrentUser } from '../../services/authService';
 import { getFilteredProperties } from '../../services/propertyService';
 import { useFavorite } from '../../context/FavoriteContext';
 import { useNotifications } from '../../context/NotificationContext';
-import type { PropertySearchResult } from '../../types/property';
+import type {
+  ListingType,
+  PropertySearchResult,
+  PropertyType,
+} from '../../types/property';
 import type { PropertyFilters } from '../../types/propertyFilters';
 
 const colors = theme.colors;
+
+type MappableProperty = PropertySearchResult & {
+  latitude: number;
+  longitude: number;
+};
+
+const propertyTypeLabels: Record<PropertyType, string> = {
+  apartment: 'Apartment',
+  house: 'House',
+  villa: 'Villa',
+  land: 'Land',
+  office: 'Office',
+  shop: 'Shop',
+};
+
+const defaultMapRegion: Region = {
+  latitude: 36.8065,
+  longitude: 10.1815,
+  latitudeDelta: 0.18,
+  longitudeDelta: 0.18,
+};
+
+function formatPrice(price: number): string {
+  return `${price.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} DT`;
+}
 
 export default function HomeScreen() {
   const [properties, setProperties] = useState<PropertySearchResult[]>([]);
@@ -46,9 +85,13 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [mapVisible, setMapVisible] = useState(false);
+  const [selectedMapProperty, setSelectedMapProperty] =
+    useState<PropertySearchResult | null>(null);
 
   const isMounted = useRef(false);
   const requestId = useRef(0);
+  const mapRef = useRef<MapView>(null);
   const searchTextRef = useRef('');
   const filtersRef = useRef<PropertyFilters>({});
   filtersRef.current = filters;
@@ -60,6 +103,49 @@ export default function HomeScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const { unreadCount } = useNotifications();
+
+  const mapProperties = useMemo(
+    () =>
+      properties.filter(
+        (property): property is MappableProperty =>
+            property.latitude !== null &&
+            property.longitude !== null &&
+            Number.isFinite(property.latitude) &&
+            Number.isFinite(property.longitude),
+      ),
+    [properties],
+  );
+
+  const mapInitialRegion = useMemo<Region>(() => {
+    const firstProperty = mapProperties[0];
+    if (!firstProperty) return defaultMapRegion;
+
+    return {
+      latitude: firstProperty.latitude,
+      longitude: firstProperty.longitude,
+      latitudeDelta: 0.08,
+      longitudeDelta: 0.08,
+    };
+  }, [mapProperties]);
+
+  useEffect(() => {
+    if (!mapVisible || mapProperties.length < 2) return;
+
+    const timeoutId = setTimeout(() => {
+      mapRef.current?.fitToCoordinates(
+        mapProperties.map(({ latitude, longitude }) => ({
+          latitude,
+          longitude,
+        })),
+        {
+          edgePadding: { top: 56, right: 40, bottom: 176, left: 40 },
+          animated: true,
+        },
+      );
+    }, 100);
+
+    return () => clearTimeout(timeoutId);
+  }, [mapProperties, mapVisible]);
 
   // -----------------------------------------------
   // Load properties
@@ -194,6 +280,21 @@ export default function HomeScreen() {
     setFilters({});
   }, []);
 
+  const handleListingTypePress = useCallback(
+    (listingType: ListingType) => {
+      requestId.current += 1;
+      setFilters((currentFilters) => ({
+        ...currentFilters,
+        city: searchTextRef.current.trim() || undefined,
+        listingType:
+          currentFilters.listingType === listingType
+            ? undefined
+            : listingType,
+      }));
+    },
+    [],
+  );
+
   const activeFilterCount = [
     filters.city,
     filters.minPrice,
@@ -237,29 +338,20 @@ export default function HomeScreen() {
 
   const renderProperty = useCallback(
     ({ item }: ListRenderItemInfo<PropertySearchResult>) => {
-      const firstImageUrl = item.property_images[0]?.image_url;
-      const imageSource = firstImageUrl ? { uri: firstImageUrl } : null;
-
       return (
-        <View style={styles.cardContainer}>
-          <PropertyCard
-            property={item}
-            image={imageSource}
-            variant="standard"
-            currencyLabel="DT"
-            period={item.listing_type === 'rent' ? '/ mois' : undefined}
-            favorite={favoriteIds.has(item.id)}
-            onFavoritePress={() => {
-              void handleFavoritePress(item.id);
-            }}
-            onPress={() => {
-              router.push({
-                pathname: '/property/[id]' as never,
-                params: { id: item.id },
-              });
-            }}
-          />
-        </View>
+        <DiscoveryPropertyCard
+          property={item}
+          favorite={favoriteIds.has(item.id)}
+          onFavoritePress={() => {
+            void handleFavoritePress(item.id);
+          }}
+          onPress={() => {
+            router.push({
+              pathname: '/property/[id]' as never,
+              params: { id: item.id },
+            });
+          }}
+        />
       );
     },
     [favoriteIds, handleFavoritePress, router],
@@ -325,33 +417,97 @@ export default function HomeScreen() {
     </View>
   );
 
-  const listHeaderContent =
-    properties.length > 0 && (loading || loadError) ? (
-      <View style={styles.listFeedback}>
-        {loading ? (
-          <>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.listStateText}>Updating properties...</Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.errorText}>{loadError}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void loadProperties({
-                  ...filters,
-                  city: searchText.trim() || undefined,
-                });
-              }}
-              style={styles.smallRetryButton}
-            >
-              <Text style={styles.smallRetryText}>Retry</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
-    ) : undefined;
+  const featuredProperty = properties[0];
+  const feedProperties = properties.slice(1);
+
+  const listHeaderContent = (
+    <View>
+      {properties.length > 0 && (loading || loadError) ? (
+        <View style={styles.listFeedback}>
+          {loadError && properties.length > 0 ? (
+            <View style={styles.mapNotice} accessibilityRole="alert">
+              <Text style={styles.mapNoticeText}>
+                Showing the latest results. Refresh failed.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void loadProperties({
+                    ...filters,
+                    city: searchText.trim() || undefined,
+                  });
+                }}
+              >
+                <Text style={styles.mapNoticeAction}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : loading ? (
+            <>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.listStateText}>Updating properties…</Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.errorText}>{loadError}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void loadProperties({
+                    ...filters,
+                    city: searchText.trim() || undefined,
+                  });
+                }}
+                style={styles.smallRetryButton}
+              >
+                <Text style={styles.smallRetryText}>Retry</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      ) : null}
+
+      {featuredProperty ? (
+        <View style={styles.featuredSection}>
+          <View style={styles.featuredHeading}>
+            <View style={styles.featuredHeadingText}>
+              <Text style={styles.featuredEyebrow}>
+                {searchText || activeFilterCount > 0
+                  ? 'MATCHES FOR YOUR SEARCH'
+                  : 'LATEST LISTINGS'}
+              </Text>
+              <Text style={styles.featuredTitle}>
+                {searchText || activeFilterCount > 0
+                  ? 'A place to start'
+                  : 'Fresh places to explore'}
+              </Text>
+              <Text style={styles.featuredSubtitle}>
+                {searchText || activeFilterCount > 0
+                  ? 'Properties matching your selected criteria'
+                  : 'Browse the newest available homes'}
+              </Text>
+            </View>
+          </View>
+          <DiscoveryPropertyCard
+            property={featuredProperty}
+            featured
+            favorite={favoriteIds.has(featuredProperty.id)}
+            onFavoritePress={() => {
+              void handleFavoritePress(featuredProperty.id);
+            }}
+            onPress={() => {
+              router.push({
+                pathname: '/property/[id]' as never,
+                params: { id: featuredProperty.id },
+              });
+            }}
+          />
+          {feedProperties.length > 0 ? (
+            <Text style={styles.moreHomesTitle}>More homes to explore</Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
 
   // -----------------------------------------------
   // Screen
@@ -361,25 +517,20 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar style="dark" />
 
-      {/* Top header */}
-      <View style={styles.header}>
-        <View style={styles.headerText}>
-          <View style={styles.brandRow}>
-            <View style={styles.brandIcon}>
-              <AppLogo size={36} />
-            </View>
-            <Text style={styles.brandName}>DWELLIO</Text>
-          </View>
-
-          <Text style={styles.headerGreeting}>Find your next home</Text>
-          <Text style={styles.headerTitle}>Discover places</Text>
+      <View style={styles.discoveryHeader}>
+        <View style={styles.brandRow}>
+          <AppLogo size={34} />
+          <Text style={styles.brandName}>DWELLIO</Text>
         </View>
-
         <Pressable
           onPress={() => router.push('/notifications' as never)}
           style={styles.bellButton}
           accessibilityRole="button"
-          accessibilityLabel="Notifications"
+          accessibilityLabel={
+            unreadCount > 0
+              ? `Notifications, ${unreadCount} unread`
+              : 'Notifications'
+          }
         >
           <Ionicons
             name="notifications-outline"
@@ -397,26 +548,58 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <Ionicons
-          name="search-outline"
-          size={21}
-          color={colors.secondary}
-        />
+      <Text style={styles.headerTitle}>Find a place to call home</Text>
+      <Text style={styles.headerSubtitle}>
+        Search homes that fit the way you want to live.
+      </Text>
 
+      <View
+        style={styles.intentSelector}
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Listing intent"
+      >
+        <IntentOption
+          label="All"
+          selected={!filters.listingType}
+          onPress={() => {
+            if (filters.listingType) {
+              requestId.current += 1;
+              setFilters((current) => ({
+                ...current,
+                city: searchTextRef.current.trim() || undefined,
+                listingType: undefined,
+              }));
+            }
+          }}
+        />
+        <IntentOption
+          label="Buy"
+          selected={filters.listingType === 'sale'}
+          onPress={() => handleListingTypePress('sale')}
+        />
+        <IntentOption
+          label="Rent"
+          selected={filters.listingType === 'rent'}
+          onPress={() => handleListingTypePress('rent')}
+        />
+      </View>
+
+      <View style={styles.searchContainer}>
+        <Ionicons name="search-outline" size={21} color={colors.secondary} />
         <TextInput
           accessibilityLabel="Search properties by city"
-          placeholder="Search by city..."
+          accessibilityHint="Search available properties by city"
+          placeholder="City or area"
           placeholderTextColor={colors.secondary}
           returnKeyType="search"
           underlineColorAndroid="transparent"
           value={searchText}
           onChangeText={handleSearchChange}
+          onSubmitEditing={Keyboard.dismiss}
           style={styles.searchInput}
         />
 
-        {searchText.length > 0 && (
+        {searchText.length > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Clear search"
@@ -429,13 +612,15 @@ export default function HomeScreen() {
               color={colors.secondary}
             />
           </Pressable>
-        )}
-
-        <View style={styles.searchDivider} />
+        ) : null}
 
         <Pressable
-          accessibilityLabel="Open property filters"
           accessibilityRole="button"
+          accessibilityLabel={
+            activeFilterCount > 0
+              ? `Open filters, ${activeFilterCount} active`
+              : 'Open property filters'
+          }
           onPress={() => setFilterSheetVisible(true)}
           style={[
             styles.filterButton,
@@ -445,71 +630,252 @@ export default function HomeScreen() {
           <Ionicons
             name="options-outline"
             size={21}
-            color={
-              activeFilterCount > 0
-                ? colors.onPrimary
-                : colors.primary
-            }
+            color={activeFilterCount > 0 ? colors.onPrimary : colors.primary}
           />
-
-          {activeFilterCount > 0 && (
+          {activeFilterCount > 0 ? (
             <View style={styles.filterCountBadge}>
-              <Text style={styles.filterCountText}>
-                {activeFilterCount}
-              </Text>
+              <Text style={styles.filterCountText}>{activeFilterCount}</Text>
             </View>
-          )}
+          ) : null}
         </Pressable>
       </View>
 
-      {/* Results heading */}
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionHeadingText}>
-          <Text style={styles.sectionEyebrow}>EXPLORE</Text>
-          <Text style={styles.sectionTitle}>Nos propriétés</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.quickFiltersScroll}
+        contentContainerStyle={styles.quickFilters}
+        accessibilityLabel="Quick property filters"
+      >
+        <QuickFilterChip
+          icon="cash-outline"
+          label={
+            filters.minPrice !== undefined || filters.maxPrice !== undefined
+              ? `${filters.minPrice !== undefined ? formatPrice(filters.minPrice) : 'Any'} – ${filters.maxPrice !== undefined ? formatPrice(filters.maxPrice) : 'Any'}`
+              : 'Price'
+          }
+          selected={
+            filters.minPrice !== undefined || filters.maxPrice !== undefined
+          }
+          onPress={() => setFilterSheetVisible(true)}
+        />
+        <QuickFilterChip
+          icon="home-outline"
+          label={
+            filters.propertyType
+              ? propertyTypeLabels[filters.propertyType]
+              : 'Property type'
+          }
+          selected={Boolean(filters.propertyType)}
+          onPress={() => setFilterSheetVisible(true)}
+        />
+        <QuickFilterChip
+          icon="options-outline"
+          label="More filters"
+          selected={activeFilterCount > 0}
+          onPress={() => setFilterSheetVisible(true)}
+        />
+      </ScrollView>
+
+      <View style={styles.resultsHeader}>
+        <View style={styles.resultsTitleContainer}>
+          <Text style={styles.sectionEyebrow}>
+            {activeFilterCount > 0 ? 'MATCHED TO YOUR SEARCH' : 'DISCOVER'}
+          </Text>
+          <Text style={styles.sectionTitle}>
+            {searchText
+              ? `Homes in ${searchText.trim()}`
+              : filters.listingType === 'sale'
+                ? 'Homes to buy'
+                : filters.listingType === 'rent'
+                  ? 'Homes to rent'
+                  : 'Latest listings'}
+          </Text>
           <Text style={styles.sectionSubtitle}>
-            Découvrez nos dernières annonces
+            {loading
+              ? 'Finding available homes…'
+              : `${properties.length} ${properties.length === 1 ? 'home' : 'homes'} to explore`}
           </Text>
         </View>
 
-        <View style={styles.countBadge}>
-          <Text style={styles.countText}>
-            {loading ? '...' : `${properties.length} biens`}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={mapVisible ? 'Switch to list view' : 'Show map'}
+          accessibilityState={{ selected: mapVisible }}
+          onPress={() => {
+            setSelectedMapProperty(null);
+            setMapVisible((visible) => !visible);
+          }}
+          style={styles.mapToggle}
+        >
+          <Ionicons
+            name={mapVisible ? 'list-outline' : 'map-outline'}
+            size={18}
+            color={colors.primary}
+          />
+          <Text style={styles.mapToggleText}>
+            {mapVisible ? 'List' : 'Map'}
           </Text>
-        </View>
+        </Pressable>
       </View>
 
-      {/* Properties */}
-      <FlatList
-        data={properties}
-        keyExtractor={(item) => item.id}
-        renderItem={renderProperty}
-        extraData={favoriteIds}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.listContent,
-          properties.length === 0 && styles.emptyListContent,
-        ]}
-        ListHeaderComponent={listHeaderContent}
-        ListEmptyComponent={listEmptyContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              void loadProperties(
-                { ...filters, city: searchText.trim() || undefined },
-                true,
-              );
-            }}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        }
-        initialNumToRender={4}
-        windowSize={5}
-      />
+      {mapVisible ? (
+        <View style={styles.mapArea}>
+          {Platform.OS === 'web' ? (
+            <View style={styles.mapUnavailable}>
+              <Ionicons name="map-outline" size={36} color={colors.primary} />
+              <Text style={styles.listStateTitle}>Map view is available in the app</Text>
+              <Text style={styles.listStateText}>
+                Switch to the list to keep exploring these properties.
+              </Text>
+            </View>
+          ) : (
+            <>
+              <MapView
+                ref={mapRef}
+                style={StyleSheet.absoluteFill}
+                initialRegion={mapInitialRegion}
+                toolbarEnabled={false}
+                showsCompass={false}
+              >
+                {mapProperties.map((property) => (
+                  <Marker
+                    key={property.id}
+                    coordinate={{
+                      latitude: property.latitude,
+                      longitude: property.longitude,
+                    }}
+                    title={property.title}
+                    description={`${formatPrice(property.price)} · ${property.city}`}
+                    onPress={() => setSelectedMapProperty(property)}
+                  >
+                    <View
+                      style={[
+                        styles.priceMarker,
+                        selectedMapProperty?.id === property.id &&
+                          styles.priceMarkerSelected,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.priceMarkerText,
+                          selectedMapProperty?.id === property.id &&
+                            styles.priceMarkerTextSelected,
+                        ]}
+                      >
+                        {formatPrice(property.price)}
+                      </Text>
+                    </View>
+                  </Marker>
+                ))}
+              </MapView>
 
-      {/* Filter sheet */}
+              {loading ? (
+                <View style={styles.mapNotice}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.mapNoticeText}>Updating homes…</Text>
+                </View>
+              ) : mapProperties.length === 0 ? (
+                <View style={styles.mapNotice}>
+                  <Text style={styles.mapNoticeText}>
+                    No location pins for these homes yet.
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setMapVisible(false)}
+                  >
+                    <Text style={styles.mapNoticeAction}>View list</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {selectedMapProperty ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${selectedMapProperty.title}, ${formatPrice(selectedMapProperty.price)}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/property/[id]' as never,
+                      params: { id: selectedMapProperty.id },
+                    })
+                  }
+                  style={styles.mapPreview}
+                >
+                  {selectedMapProperty.property_images[0]?.image_url ? (
+                    <Image
+                      source={{
+                        uri: selectedMapProperty.property_images[0].image_url,
+                      }}
+                      contentFit="cover"
+                      style={styles.mapPreviewImage}
+                    />
+                  ) : (
+                    <View style={styles.mapPreviewPlaceholder}>
+                      <Ionicons
+                        name="home-outline"
+                        size={24}
+                        color={colors.secondary}
+                      />
+                    </View>
+                  )}
+                  <View style={styles.mapPreviewDetails}>
+                    <Text style={styles.mapPreviewPrice}>
+                      {formatPrice(selectedMapProperty.price)}
+                      {selectedMapProperty.listing_type === 'rent'
+                        ? ' / month'
+                        : ''}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.mapPreviewTitle}>
+                      {selectedMapProperty.title}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.mapPreviewCity}>
+                      {selectedMapProperty.city}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={colors.secondary}
+                  />
+                </Pressable>
+              ) : null}
+            </>
+          )}
+        </View>
+      ) : (
+        <FlatList
+          data={feedProperties}
+          keyExtractor={(item) => item.id}
+          renderItem={renderProperty}
+          extraData={favoriteIds}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.listContent,
+            properties.length === 0 && styles.emptyListContent,
+          ]}
+          ListHeaderComponent={listHeaderContent}
+          ListEmptyComponent={
+            properties.length === 0 ? listEmptyContent : undefined
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                void loadProperties(
+                  { ...filters, city: searchText.trim() || undefined },
+                  true,
+                );
+              }}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+          initialNumToRender={4}
+          windowSize={5}
+        />
+      )}
+
       <PropertyFilterSheet
         visible={filterSheetVisible}
         filters={{
@@ -534,34 +900,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
 
-  // Header
-  header: {
+  discoveryHeader: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-
-  headerText: {
-    flex: 1,
   },
 
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-
-  brandIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.sm,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   brandName: {
@@ -570,15 +921,20 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
 
-  headerGreeting: {
-    ...typography.body,
-    color: colors.secondary,
-    marginBottom: spacing.xs,
-  },
-
   headerTitle: {
     ...theme.fonts.headlineMedium,
     color: colors.onBackground,
+    fontSize: 28,
+    lineHeight: 34,
+    paddingHorizontal: spacing.lg,
+  },
+
+  headerSubtitle: {
+    ...typography.body,
+    color: colors.secondary,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
   },
 
   bellButton: {
@@ -618,9 +974,10 @@ const styles = StyleSheet.create({
 
   // Search
   searchContainer: {
-    minHeight: 58,
+    minHeight: 56,
     marginHorizontal: spacing.lg,
-    marginBottom: spacing.xl,
+    marginTop: spacing.md,
+    marginBottom: spacing.xs,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -633,21 +990,16 @@ const styles = StyleSheet.create({
 
   searchInput: {
     flex: 1,
-    minHeight: 54,
+    minHeight: 52,
     ...typography.body,
+    fontSize: 16,
     color: colors.onBackground,
-  },
-
-  searchDivider: {
-    width: 1,
-    height: 27,
-    backgroundColor: colors.outline,
   },
 
   filterButton: {
     position: 'relative',
-    width: 39,
-    height: 39,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
@@ -679,19 +1031,6 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
 
-  // Section heading
-  sectionHeader: {
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  sectionHeadingText: {
-    flex: 1,
-  },
-
   sectionEyebrow: {
     ...theme.fonts.labelSmall,
     color: colors.primary,
@@ -710,16 +1049,267 @@ const styles = StyleSheet.create({
     color: colors.secondary,
   },
 
-  countBadge: {
+  intentSelector: {
+    minHeight: 48,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    padding: spacing.xs,
     backgroundColor: colors.surfaceVariant,
+    borderRadius: radius.md,
+  },
+
+  intentOption: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+  },
+
+  intentOptionSelected: {
+    backgroundColor: colors.surface,
+    shadowColor: '#17211F',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+
+  intentOptionText: {
+    ...theme.fonts.labelLarge,
+    color: colors.secondary,
+  },
+
+  intentOptionTextSelected: {
+    color: colors.primary,
+  },
+
+  quickFiltersScroll: {
+    height: 52,
+    flexGrow: 0,
+    flexShrink: 0,
+    marginBottom: spacing.md,
+  },
+
+  quickFilters: {
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+
+  quickFilterChip: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+
+  quickFilterChipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: '#E8F3F0',
+  },
+
+  quickFilterText: {
+    ...theme.fonts.labelMedium,
+    color: colors.onBackground,
+  },
+
+  quickFilterTextSelected: {
+    color: colors.primary,
+  },
+
+  resultsHeader: {
+    minHeight: 74,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+
+  resultsTitleContainer: {
+    flex: 1,
+  },
+
+  mapToggle: {
+    minWidth: 76,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+
+  mapToggleText: {
+    ...theme.fonts.labelMedium,
+    color: colors.primary,
+  },
+
+  featuredSection: {
+    paddingBottom: spacing.md,
+  },
+
+  featuredHeading: {
+    marginBottom: spacing.md,
+  },
+
+  featuredHeadingText: {
+    gap: spacing.xs,
+  },
+
+  featuredEyebrow: {
+    ...theme.fonts.labelSmall,
+    color: colors.primary,
+    letterSpacing: 1.2,
+  },
+
+  featuredTitle: {
+    ...theme.fonts.titleLarge,
+    color: colors.onBackground,
+  },
+
+  featuredSubtitle: {
+    ...typography.body,
+    color: colors.secondary,
+  },
+
+  moreHomesTitle: {
+    ...theme.fonts.titleLarge,
+    color: colors.onBackground,
+    marginTop: spacing.xl,
+    marginBottom: spacing.md,
+  },
+
+  mapArea: {
+    flex: 1,
+    minHeight: 240,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceVariant,
+  },
+
+  mapUnavailable: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+
+  mapNotice: {
+    position: 'absolute',
+    top: spacing.md,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.full,
-    marginLeft: spacing.sm,
+    backgroundColor: colors.surface,
   },
 
-  countText: {
+  mapNoticeText: {
+    ...typography.body,
+    color: colors.onBackground,
+  },
+
+  mapNoticeAction: {
+    ...theme.fonts.labelLarge,
+    color: colors.primary,
+  },
+
+  priceMarker: {
+    minHeight: 34,
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.outline,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+
+  priceMarkerSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+
+  priceMarkerText: {
     ...theme.fonts.labelMedium,
+    color: colors.onBackground,
+  },
+
+  priceMarkerTextSelected: {
+    color: colors.onPrimary,
+  },
+
+  mapPreview: {
+    position: 'absolute',
+    left: spacing.lg,
+    right: spacing.lg,
+    bottom: spacing.md,
+    minHeight: 96,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.sm,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+
+  mapPreviewImage: {
+    width: 76,
+    height: 76,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceVariant,
+  },
+
+  mapPreviewPlaceholder: {
+    width: 76,
+    height: 76,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceVariant,
+  },
+
+  mapPreviewDetails: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+
+  mapPreviewPrice: {
+    ...theme.fonts.titleMedium,
+    color: colors.primary,
+  },
+
+  mapPreviewTitle: {
+    ...theme.fonts.bodyMedium,
+    color: colors.onBackground,
+  },
+
+  mapPreviewCity: {
+    ...typography.caption,
     color: colors.secondary,
   },
 
@@ -731,11 +1321,6 @@ const styles = StyleSheet.create({
 
   emptyListContent: {
     flexGrow: 1,
-  },
-
-  cardContainer: {
-    alignItems: 'center',
-    marginBottom: spacing.lg,
   },
 
   // Loading / error / empty states
@@ -815,5 +1400,319 @@ const styles = StyleSheet.create({
   smallRetryText: {
     ...theme.fonts.labelMedium,
     color: colors.onPrimary,
+  },
+});
+
+type IntentOptionProps = {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+};
+
+function IntentOption({ label, selected, onPress }: IntentOptionProps) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={[
+        styles.intentOption,
+        selected && styles.intentOptionSelected,
+      ]}
+    >
+      <Text
+        style={[
+          styles.intentOptionText,
+          selected && styles.intentOptionTextSelected,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+type QuickFilterChipProps = {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+};
+
+function QuickFilterChip({
+  icon,
+  label,
+  selected,
+  onPress,
+}: QuickFilterChipProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${label} filter`}
+      onPress={onPress}
+      style={[
+        styles.quickFilterChip,
+        selected && styles.quickFilterChipSelected,
+      ]}
+    >
+      <Ionicons
+        name={icon}
+        size={16}
+        color={selected ? colors.primary : colors.secondary}
+      />
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.quickFilterText,
+          selected && styles.quickFilterTextSelected,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+type DiscoveryPropertyCardProps = {
+  property: PropertySearchResult;
+  favorite: boolean;
+  featured?: boolean;
+  onFavoritePress: () => void;
+  onPress: () => void;
+};
+
+function DiscoveryPropertyCard({
+  property,
+  favorite,
+  featured = false,
+  onFavoritePress,
+  onPress,
+}: DiscoveryPropertyCardProps) {
+  const imageUrl = property.property_images[0]?.image_url;
+  const [imageFailed, setImageFailed] = useState(false);
+  const details = [
+    property.rooms !== null ? `${property.rooms} rooms` : null,
+    property.bathrooms !== null ? `${property.bathrooms} baths` : null,
+    property.surface_m2 !== null ? `${property.surface_m2} m²` : null,
+  ].filter((detail): detail is string => detail !== null);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View ${property.title}, ${formatPrice(property.price)}, ${property.city}`}
+      onPress={onPress}
+      style={[
+        discoveryCardStyles.card,
+        featured && discoveryCardStyles.featuredCard,
+      ]}
+    >
+      <View
+        style={[
+          discoveryCardStyles.imageContainer,
+          featured && discoveryCardStyles.featuredImageContainer,
+        ]}
+      >
+        {imageUrl && !imageFailed ? (
+          <Image
+            source={{ uri: imageUrl }}
+            style={discoveryCardStyles.image}
+            contentFit="cover"
+            transition={180}
+            onError={() => setImageFailed(true)}
+            accessible={false}
+          />
+        ) : (
+          <View style={discoveryCardStyles.imagePlaceholder}>
+            <Ionicons
+              name="home-outline"
+              size={42}
+              color={colors.placeholder}
+            />
+            <Text style={discoveryCardStyles.placeholderText}>
+              Photo unavailable
+            </Text>
+          </View>
+        )}
+
+        {featured ? (
+          <View style={discoveryCardStyles.featuredBadge}>
+            <Text style={discoveryCardStyles.featuredBadgeText}>
+              Latest match
+            </Text>
+          </View>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            favorite ? 'Remove from saved homes' : 'Save this home'
+          }
+          accessibilityState={{ selected: favorite }}
+          onPress={(event) => {
+            event.stopPropagation();
+            onFavoritePress();
+          }}
+          hitSlop={4}
+          style={discoveryCardStyles.favoriteButton}
+        >
+          <Ionicons
+            name={favorite ? 'heart' : 'heart-outline'}
+            size={22}
+            color={favorite ? colors.favorite : colors.onBackground}
+          />
+        </Pressable>
+      </View>
+
+      <View style={discoveryCardStyles.content}>
+        <View style={discoveryCardStyles.priceRow}>
+          <Text numberOfLines={1} style={discoveryCardStyles.price}>
+            {formatPrice(property.price)}
+          </Text>
+          {property.listing_type === 'rent' ? (
+            <Text style={discoveryCardStyles.period}>/ month</Text>
+          ) : null}
+        </View>
+
+        <Text numberOfLines={1} style={discoveryCardStyles.title}>
+          {property.title}
+        </Text>
+
+        <View style={discoveryCardStyles.locationRow}>
+          <Ionicons
+            name="location-outline"
+            size={16}
+            color={colors.secondary}
+          />
+          <Text numberOfLines={1} style={discoveryCardStyles.location}>
+            {property.city}
+          </Text>
+        </View>
+
+        <View style={discoveryCardStyles.detailsRow}>
+          {details.map((detail, index) => (
+            <Text key={`${property.id}-${detail}`} style={discoveryCardStyles.detail}>
+              {index > 0 ? ' · ' : ''}
+              {detail}
+            </Text>
+          ))}
+          <Text style={discoveryCardStyles.propertyType}>
+            {propertyTypeLabels[property.property_type]}
+          </Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const discoveryCardStyles = StyleSheet.create({
+  card: {
+    width: '100%',
+    marginBottom: spacing.lg,
+    overflow: 'hidden',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+  featuredCard: {
+    borderColor: colors.outline,
+  },
+  imageContainer: {
+    height: 204,
+    position: 'relative',
+    backgroundColor: colors.surfaceVariant,
+  },
+  featuredImageContainer: {
+    height: 228,
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  imagePlaceholder: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceVariant,
+  },
+  placeholderText: {
+    ...typography.caption,
+    color: colors.secondary,
+  },
+  featuredBadge: {
+    position: 'absolute',
+    top: spacing.md,
+    left: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+  featuredBadgeText: {
+    ...theme.fonts.labelMedium,
+    color: colors.primary,
+  },
+  favoriteButton: {
+    position: 'absolute',
+    top: spacing.sm,
+    right: spacing.sm,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+  content: {
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.xs,
+  },
+  price: {
+    ...typography.price,
+    fontWeight: '700',
+  },
+  period: {
+    ...typography.caption,
+    color: colors.secondary,
+  },
+  title: {
+    ...theme.fonts.titleMedium,
+    color: colors.onBackground,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  location: {
+    ...typography.body,
+    flex: 1,
+    color: colors.secondary,
+  },
+  detailsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  detail: {
+    ...typography.caption,
+    color: colors.secondary,
+  },
+  propertyType: {
+    ...theme.fonts.labelSmall,
+    color: colors.primary,
+    marginLeft: 'auto',
   },
 });
