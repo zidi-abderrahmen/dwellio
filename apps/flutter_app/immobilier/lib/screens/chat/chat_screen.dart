@@ -26,13 +26,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _isSending = false;
   String? _sendError;
   String? _readError;
+  Object? _conversationError;
+  ChatConversation? _conversation;
+  bool _isLoadingConversation = true;
   String? _latestMessageId;
   int _readRequestId = 0;
+  int _conversationRequestId = 0;
+  final FocusNode _messageFocusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
     _resetMessageStream();
+    _loadConversationContext();
     _markReceivedMessagesAsRead();
   }
 
@@ -42,6 +48,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (oldWidget.chatId != widget.chatId ||
         oldWidget.chatService != widget.chatService) {
       _resetMessageStream();
+      _loadConversationContext();
       _markReceivedMessagesAsRead();
     }
   }
@@ -51,6 +58,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _messages = _chatService.getMessages(widget.chatId);
     _latestMessageId = null;
     _readError = null;
+    _conversation = null;
+    _conversationError = null;
+    _isLoadingConversation = true;
+  }
+
+  Future<void> _loadConversationContext() async {
+    final requestId = ++_conversationRequestId;
+    final chatId = widget.chatId;
+
+    try {
+      final conversations = await _chatService.getConversations();
+      if (!mounted || requestId != _conversationRequestId) return;
+
+      setState(() {
+        final matching = conversations.where(
+          (conversation) => conversation.id == chatId,
+        );
+        _conversation = matching.isEmpty ? null : matching.first;
+        _isLoadingConversation = false;
+      });
+    } catch (error) {
+      if (!mounted || requestId != _conversationRequestId) return;
+      setState(() {
+        _conversationError = error;
+        _isLoadingConversation = false;
+      });
+    }
   }
 
   void _onMessagesChanged(List<ChatMessage> messages) {
@@ -92,6 +126,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void dispose() {
     _messageController.dispose();
+    _messageFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -131,38 +166,50 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final currentUserId = ref.watch(sessionProvider)?.user.id;
+    final participant = _participantFor(currentUserId);
+    final avatarUrl = participant?.avatarUrl?.trim();
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        toolbarHeight: 68,
+        toolbarHeight: 72,
         title: Row(
           children: [
             CircleAvatar(
-              radius: 19,
-              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-              child: const Icon(
-                Icons.forum_outlined,
-                size: 20,
-                color: AppColors.primary,
-              ),
+              radius: 20,
+              backgroundColor: AppColors.surfaceVariant,
+              child: avatarUrl?.isNotEmpty == true
+                  ? ClipOval(
+                      child: Image.network(
+                        avatarUrl!,
+                        width: 40,
+                        height: 40,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(
+                              Icons.person_outline_rounded,
+                              size: 21,
+                              color: AppColors.primary,
+                            ),
+                      ),
+                    )
+                  : const Icon(
+                      Icons.person_outline_rounded,
+                      size: 21,
+                      color: AppColors.primary,
+                    ),
             ),
             const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Conversation',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  'Property chat',
-                  style: Theme.of(context).textTheme.labelSmall
-                      ?.copyWith(color: AppColors.secondary),
-                ),
-              ],
+            Expanded(
+              child: Text(
+                participant?.fullName?.trim().isNotEmpty == true
+                    ? participant!.fullName!.trim()
+                    : 'Property conversation',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -171,6 +218,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
       body: Column(
         children: [
+          _buildPropertyContext(currentUserId),
           if (_readError != null) _buildReadError(),
           Expanded(
             child: StreamBuilder<List<Map<String, dynamic>>>(
@@ -215,6 +263,110 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  ChatParticipant? _participantFor(String? currentUserId) {
+    final conversation = _conversation;
+    if (conversation == null) return null;
+    return currentUserId == conversation.ownerId
+        ? conversation.buyer
+        : conversation.owner;
+  }
+
+  String _participantRole(String? currentUserId) {
+    final conversation = _conversation;
+    if (conversation == null) return 'Property discussion';
+    return currentUserId == conversation.ownerId
+        ? 'Interested buyer'
+        : 'Property owner';
+  }
+
+  Widget _buildPropertyContext(String? currentUserId) {
+    final title = _conversation?.propertyTitle;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceVariant,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  Icons.home_work_outlined,
+                  color: AppColors.primary,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'PROPERTY DISCUSSION',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.secondary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _isLoadingConversation
+                          ? 'Loading property details...'
+                          : title ?? 'Property details unavailable',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(color: AppColors.onSurface),
+                    ),
+                    if (_conversation != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        _participantRole(currentUserId),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: AppColors.secondary),
+                      ),
+                    ],
+                    if (_conversationError != null) ...[
+                      const SizedBox(height: 6),
+                      TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _conversationError = null;
+                            _isLoadingConversation = true;
+                          });
+                          _loadConversationContext();
+                        },
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: EdgeInsets.zero,
+                          alignment: Alignment.centerLeft,
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        label: const Text('Retry property details'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (_isLoadingConversation)
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildReadError() {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -245,6 +397,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Widget _buildComposer() {
     final canSend = !_isSending && _messageController.text.trim().isNotEmpty;
+    final showQuickReplies =
+        _messageController.text.trim().isEmpty &&
+        !_isSending &&
+        MediaQuery.sizeOf(context).height > 500 &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
 
     return SafeArea(
       top: false,
@@ -253,6 +410,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (showQuickReplies) _buildQuickReplies(),
             if (_sendError != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8, left: 4, right: 4),
@@ -293,6 +451,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      focusNode: _messageFocusNode,
                       enabled: !_isSending,
                       minLines: 1,
                       maxLines: 4,
@@ -302,7 +461,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       onChanged: (_) => setState(() => _sendError = null),
                       onSubmitted: (_) => _sendMessage(),
                       decoration: const InputDecoration(
-                        hintText: 'Write a message...',
+                        hintText: 'Ask about the property...',
                         counterText: '',
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -338,14 +497,62 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     );
   }
 
+  Widget _buildQuickReplies() {
+    const replies = [
+      'Is it still available?',
+      "I'd like to arrange a viewing",
+      'Can you share more details?',
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SizedBox(
+        height: 48,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final reply in replies) ...[
+                ActionChip(
+                  label: Text(reply),
+                  onPressed: () {
+                    _messageController
+                      ..text = reply
+                      ..selection = TextSelection.collapsed(
+                        offset: reply.length,
+                      );
+                    setState(() => _sendError = null);
+                    _messageFocusNode.requestFocus();
+                  },
+                  backgroundColor: AppColors.surface,
+                  side: const BorderSide(color: AppColors.outlineVariant),
+                  shape: const StadiumBorder(),
+                  labelStyle: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: AppColors.primary),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLoading() {
-    return const Center(
-      child: Column(
+    return Center(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircularProgressIndicator(),
-          SizedBox(height: 14),
-          Text('Loading conversation...'),
+          const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Loading conversation...',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );
