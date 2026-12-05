@@ -19,6 +19,10 @@ void main() {
     final chatService = _FakeChatService();
     await _pumpDetails(tester, userId: 'buyer', chatService: chatService);
 
+    expect(
+      tester.getRect(find.text('Contact Owner')).bottom,
+      lessThanOrEqualTo(tester.view.physicalSize.height),
+    );
     await tester.tap(find.text('Contact Owner'));
     await tester.pumpAndSettle();
 
@@ -75,7 +79,7 @@ Future<void> _pumpDetails(
   required String userId,
   required ChatService chatService,
 }) async {
-  tester.view.physicalSize = const Size(800, 1400);
+  tester.view.physicalSize = const Size(800, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);

@@ -278,23 +278,63 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(color: AppColors.primary),
-              const SizedBox(height: 16),
-              Text(
-                'Loading property details...',
-                style: TextStyle(
-                  fontFamily: AppFontConfig.fontFamily,
-                  fontSize: 14,
-                  color: AppColors.secondary,
+        child: Semantics(
+          label: 'Loading property details',
+          liveRegion: true,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 350,
+                  width: double.infinity,
+                  color: AppColors.surfaceVariant,
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _loadingBlock(width: 120, height: 28),
+                      const SizedBox(height: 14),
+                      _loadingBlock(width: 230, height: 34),
+                      const SizedBox(height: 10),
+                      _loadingBlock(width: 180, height: 18),
+                      const SizedBox(height: 26),
+                      Row(
+                        children: [
+                          for (var index = 0; index < 3; index++) ...[
+                            Expanded(child: _loadingBlock(height: 96)),
+                            if (index < 2) const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 28),
+                      _loadingBlock(width: 170, height: 22),
+                      const SizedBox(height: 12),
+                      _loadingBlock(height: 70),
+                      const SizedBox(height: 28),
+                      _loadingBlock(width: 140, height: 22),
+                      const SizedBox(height: 12),
+                      _loadingBlock(height: 180),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _loadingBlock({double? width, required double height}) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceVariant,
+        borderRadius: BorderRadius.circular(14),
       ),
     );
   }
@@ -380,45 +420,43 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
         .watch(favoritePropertyIdsProvider)
         .contains(widget.propertyId);
 
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Material(
-            color: AppColors.surface,
+            color: AppColors.surface.withValues(alpha: 0.94),
             shape: const CircleBorder(),
             child: InkWell(
               onTap: _goBack,
               customBorder: const CircleBorder(),
-              child: const SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(
-                  Icons.arrow_back,
-                  size: 22,
-                  color: AppColors.onSurface,
+              child: Semantics(
+                label: 'Go back',
+                button: true,
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(
+                    Icons.arrow_back,
+                    size: 22,
+                    color: AppColors.onSurface,
+                  ),
                 ),
               ),
             ),
           ),
-          Text(
-            'Property details',
-            style: TextStyle(
-              fontFamily: AppFontConfig.fontFamily,
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.onSurface,
+          Material(
+            color: AppColors.surface.withValues(alpha: 0.94),
+            shape: const CircleBorder(),
+            child: IconButton(
+              icon: Icon(
+                favorited ? Icons.favorite : Icons.favorite_border,
+                color: favorited ? AppColors.favorite : AppColors.secondary,
+              ),
+              onPressed: _toggleFavorite,
+              tooltip: favorited ? 'Remove from favorites' : 'Add to favorites',
             ),
-          ),
-          IconButton(
-            icon: Icon(
-              favorited ? Icons.favorite : Icons.favorite_border,
-              color: favorited ? AppColors.favorite : AppColors.secondary,
-            ),
-            onPressed: _toggleFavorite,
-            tooltip: favorited ? 'Remove from favorites' : 'Add to favorites',
           ),
         ],
       ),
@@ -430,37 +468,34 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
   // -----------------------------------------------
 
   Widget _buildImageGallery(List<PropertyImage> images) {
-    if (images.isEmpty) {
-      return Container(
-        height: 220,
-        width: double.infinity,
-        color: AppColors.surface,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.home_outlined, size: 56, color: AppColors.secondary),
-            const SizedBox(height: 8),
-            Text(
-              'No images available',
-              style: TextStyle(
-                fontFamily: AppFontConfig.fontFamily,
-                fontSize: 14,
-                color: AppColors.secondary,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
+    return SizedBox(
+      height: 350,
       width: double.infinity,
-      color: AppColors.surface,
-      child: Column(
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          SizedBox(
-            height: 280,
-            child: PageView.builder(
+          if (images.isEmpty)
+            ColoredBox(
+              color: AppColors.surfaceVariant,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.home_outlined,
+                    size: 56,
+                    color: AppColors.secondary,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'No images available',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: AppColors.secondary),
+                  ),
+                ],
+              ),
+            )
+          else
+            PageView.builder(
               controller: _imageController,
               itemCount: images.length,
               onPageChanged: (index) {
@@ -469,16 +504,15 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                 });
               },
               itemBuilder: (context, index) {
-                return SizedBox(
-                  width: double.infinity,
-                  height: 280,
+                return Semantics(
+                  label: 'Property photo ${index + 1} of ${images.length}',
                   child: Image.network(
                     images[index].imageUrl,
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        color: AppColors.surface,
-                        child: const Center(
+                      return const ColoredBox(
+                        color: AppColors.surfaceVariant,
+                        child: Center(
                           child: Icon(
                             Icons.broken_image_outlined,
                             size: 48,
@@ -490,9 +524,12 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                     loadingBuilder: (context, child, loadingProgress) {
                       if (loadingProgress == null) return child;
 
-                      return const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
+                      return const ColoredBox(
+                        color: AppColors.surfaceVariant,
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.primary,
+                          ),
                         ),
                       );
                     },
@@ -500,30 +537,42 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                 );
               },
             ),
+          const IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.center,
+                  colors: [Color(0x55000000), Colors.transparent],
+                ),
+              ),
+            ),
           ),
-
-          if (images.length > 1)
-            Container(
-              constraints: const BoxConstraints(minHeight: 30),
-              color: AppColors.background,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(images.length, (index) {
-                  final isActive = index == _activeImageIndex;
-
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: isActive ? 18 : 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? AppColors.primary
-                          : AppColors.secondary.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(100),
+          if (images.isNotEmpty)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: Semantics(
+                label: 'Photo ${_activeImageIndex + 1} of ${images.length}',
+                child: ExcludeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
                     ),
-                  );
-                }),
+                    decoration: BoxDecoration(
+                      color: const Color(0xB3000000),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${_activeImageIndex + 1} / ${images.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
         ],
@@ -539,39 +588,39 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              formatPrice(property.price),
-              style: TextStyle(
-                fontFamily: AppFontConfig.fontFamily,
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
-            if (property.listingType == 'rent') ...[
-              const SizedBox(width: 4),
-              Text(
-                '/ month',
-                style: TextStyle(
-                  fontFamily: AppFontConfig.fontFamily,
-                  fontSize: 14,
-                  color: AppColors.secondary,
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 12),
         Text(
-          property.title,
+          formatPrice(property.price),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: AppFontConfig.fontFamily,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
+            fontSize: 30,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+            color: AppColors.primary,
+          ),
+        ),
+        if (property.listingType == 'rent') ...[
+          const SizedBox(height: 2),
+          Text(
+            'per month',
+            style: TextStyle(
+              fontFamily: AppFontConfig.fontFamily,
+              fontSize: 14,
+              color: AppColors.secondary,
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text(
+          property.title,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppFontConfig.fontFamily,
+            fontSize: 23,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
             color: AppColors.onSurface,
           ),
         ),
@@ -686,10 +735,17 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
   // -----------------------------------------------
 
   Widget _buildTags(PropertyWithRelations property) {
+    final statusLabel = switch (property.status) {
+      'active' => 'Available',
+      'sold' => 'Sold',
+      'rented' => 'Rented',
+      'hidden' => 'Hidden',
+      _ => property.status,
+    };
     final tags = [
       getPropertyTypeLabel(property.propertyType),
       property.listingType == 'sale' ? 'For sale' : 'For rent',
-      property.status,
+      statusLabel,
     ];
 
     return Wrap(
@@ -697,18 +753,21 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
       runSpacing: 8,
       children: tags.map((tag) {
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(100),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.outlineVariant),
           ),
           child: Text(
             tag,
             style: TextStyle(
               fontFamily: AppFontConfig.fontFamily,
               fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppColors.secondary,
+              fontWeight: FontWeight.w600,
+              color: tag == 'Available'
+                  ? AppColors.success
+                  : AppColors.onSurfaceVariant,
             ),
           ),
         );
@@ -931,6 +990,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
 
     final images = List<PropertyImage>.from(property.propertyImages)
       ..sort((first, second) => first.position.compareTo(second.position));
+    final isOwner = ref.watch(sessionProvider)?.user.id == property.ownerId;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -941,64 +1001,66 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
           bottom: false,
           child: Column(
             children: [
-              _buildTopBar(),
-
               Expanded(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildImageGallery(images),
+                      Stack(
+                        children: [
+                          _buildImageGallery(images),
+                          Positioned(
+                            top: 8,
+                            left: 0,
+                            right: 0,
+                            child: _buildTopBar(),
+                          ),
+                        ],
+                      ),
 
                       Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            _buildTags(property),
+
+                            const SizedBox(height: 16),
+
                             _buildPriceAndTitle(property),
 
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 12),
 
                             _buildLocation(property),
-
-                            const SizedBox(height: 16),
-
-                            _buildTags(property),
 
                             const SizedBox(height: 24),
 
                             _buildSection(
-                              title: 'Property overview',
+                              title: 'At a glance',
                               child: _buildSpecifications(property),
                             ),
 
                             const SizedBox(height: 24),
 
                             _buildSection(
-                              title: 'Description',
+                              title: 'About this property',
                               child: _buildDescription(property),
                             ),
 
                             const SizedBox(height: 24),
 
                             _buildSection(
-                              title: 'Map',
+                              title: 'Location',
                               child: _buildPropertyMap(property),
                             ),
 
                             const SizedBox(height: 24),
 
                             _buildSection(
-                              title: 'Owner',
+                              title: 'Listed by',
                               child: _buildOwner(property),
                             ),
-
-                            if (ref.watch(sessionProvider)?.user.id !=
-                                property.ownerId) ...[
-                              const SizedBox(height: 24),
-                              _buildContactOwner(property),
-                            ],
 
                             const SizedBox(height: 32),
                           ],
@@ -1011,6 +1073,48 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             ],
           ),
         ),
+        bottomNavigationBar: isOwner
+            ? null
+            : SafeArea(
+                top: false,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border(
+                      top: BorderSide(color: AppColors.outlineVariant),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              formatPrice(property.price),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(color: AppColors.primary),
+                            ),
+                            if (property.listingType == 'rent')
+                              Text(
+                                'per month',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: AppColors.secondary),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(flex: 6, child: _buildContactOwner(property)),
+                    ],
+                  ),
+                ),
+              ),
       ),
     );
   }

@@ -98,6 +98,44 @@ void main() {
     expect(find.text('Start the conversation'), findsOneWidget);
   });
 
+  testWidgets('shows listing context and the other participant role', (
+    tester,
+  ) async {
+    final service = _FakeChatService(
+      Stream.value(const []),
+      conversations: [_conversation],
+    );
+    await _pumpChat(
+      tester,
+      stream: Stream.value(const []),
+      chatService: service,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sunny apartment near the park'), findsOneWidget);
+    expect(find.text('Nadia Ben Ali'), findsOneWidget);
+    expect(find.text('Property owner'), findsOneWidget);
+  });
+
+  testWidgets('quick reply fills the composer without sending', (tester) async {
+    final service = _FakeChatService(Stream.value(const []));
+    await _pumpChat(
+      tester,
+      stream: Stream.value(const []),
+      chatService: service,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text("I'd like to arrange a viewing"));
+    await tester.pump();
+
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      "I'd like to arrange a viewing",
+    );
+    expect(service.sendCount, 0);
+  });
+
   testWidgets('shows a readable error when the stream fails', (tester) async {
     await _pumpChat(
       tester,
@@ -443,11 +481,17 @@ final _session = Session(
 );
 
 class _FakeChatService implements ChatService {
-  _FakeChatService(this.messages, {this.onSend, this.onMarkRead});
+  _FakeChatService(
+    this.messages, {
+    this.onSend,
+    this.onMarkRead,
+    this.conversations = const [],
+  });
 
   final Stream<List<Map<String, dynamic>>> messages;
   final Future<void> Function(String chatId, String content)? onSend;
   final Future<void> Function(String chatId)? onMarkRead;
+  final List<ChatConversation> conversations;
   int sendCount = 0;
   int markReadCount = 0;
   String? sentChatId;
@@ -477,7 +521,7 @@ class _FakeChatService implements ChatService {
   }
 
   @override
-  Future<List<ChatConversation>> getConversations() async => [];
+  Future<List<ChatConversation>> getConversations() async => conversations;
 
   @override
   Stream<List<Map<String, dynamic>>> getMessages(String chatId) {
@@ -485,3 +529,13 @@ class _FakeChatService implements ChatService {
     return messages;
   }
 }
+
+final _conversation = ChatConversation(
+  id: 'chat-1',
+  propertyId: 'property-1',
+  buyerId: 'buyer',
+  ownerId: 'owner',
+  propertyTitle: 'Sunny apartment near the park',
+  buyer: const ChatParticipant(fullName: 'Youssef Buyer'),
+  owner: const ChatParticipant(fullName: 'Nadia Ben Ali'),
+);

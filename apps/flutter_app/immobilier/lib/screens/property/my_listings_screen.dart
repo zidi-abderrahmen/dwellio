@@ -11,11 +11,14 @@ class MyListingsScreen extends StatefulWidget {
   const MyListingsScreen({
     super.key,
     this.loadProperties,
+    this.loadListingMetrics,
     this.deleteProperty,
     this.currentUserId,
   });
 
   final Future<List<PropertyWithRelations>> Function()? loadProperties;
+  final Future<Map<String, PropertyListingMetrics>> Function()?
+  loadListingMetrics;
   final Future<void> Function(String propertyId)? deleteProperty;
   final String? currentUserId;
 
@@ -26,19 +29,32 @@ class MyListingsScreen extends StatefulWidget {
 class _MyListingsScreenState extends State<MyListingsScreen> {
   late final PropertyService _propertyService = PropertyService();
   late final Future<List<PropertyWithRelations>> Function() _loadMyProperties;
+  late final Future<Map<String, PropertyListingMetrics>> Function()
+  _loadMyListingMetrics;
   late final Future<void> Function(String propertyId) _deleteProperty;
   late final String? _currentUserId;
+  final _searchController = TextEditingController();
 
   List<PropertyWithRelations> _properties = [];
+  Map<String, PropertyListingMetrics> _listingMetrics = {};
   bool _loading = true;
+  bool _metricsLoading = false;
   String? _loadError;
+  String? _metricsError;
   String? _deletingPropertyId;
+  String _selectedStatus = 'all';
+  String? _listingTypeFilter;
+  String _searchQuery = '';
+  _ListingSort _sort = _ListingSort.recentlyUpdated;
 
   @override
   void initState() {
     super.initState();
     _loadMyProperties =
         widget.loadProperties ?? () => _propertyService.getMyProperties();
+    _loadMyListingMetrics =
+        widget.loadListingMetrics ??
+        () => _propertyService.getMyListingMetrics();
     _deleteProperty =
         widget.deleteProperty ??
         (propertyId) => _propertyService.deleteProperty(propertyId);
@@ -59,6 +75,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
       setState(() {
         _properties = properties;
       });
+      await _loadListingMetrics();
     } on PropertyQueryFailure catch (error) {
       if (!mounted) return;
       setState(() {
@@ -75,6 +92,40 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
         setState(() => _loading = false);
       }
     }
+  }
+
+  Future<void> _loadListingMetrics() async {
+    if (!mounted) return;
+    setState(() {
+      _metricsLoading = true;
+      _metricsError = null;
+    });
+
+    try {
+      final metrics = await _loadMyListingMetrics();
+      if (!mounted) return;
+      setState(() => _listingMetrics = metrics);
+    } on PropertyQueryFailure catch (error) {
+      if (!mounted) return;
+      setState(() => _metricsError = error.message);
+    } catch (error) {
+      debugPrint('Failed to load listing performance: $error');
+      if (!mounted) return;
+      setState(() {
+        _metricsError =
+            'Performance data could not be loaded. Please try again.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _metricsLoading = false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _confirmDelete(PropertyWithRelations property) async {
@@ -159,6 +210,20 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
             color: AppColors.onBackground,
           ),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: () => context.push(AppRoutes.add),
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('Add property'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(child: _buildBody()),
     );
@@ -226,33 +291,574 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
       );
     }
 
+    final visibleProperties = _visibleProperties;
     return RefreshIndicator(
       onRefresh: _loadProperties,
       color: AppColors.primary,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        itemCount: _properties.length,
-        separatorBuilder: (context, index) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          final property = _properties[index];
-          return _MyListingCard(
-            property: property,
-            canManage: property.ownerId == _currentUserId,
-            deleting: _deletingPropertyId == property.id,
-            onEdit: () => _editProperty(property),
-            onDelete: () => _confirmDelete(property),
-            onTap: () =>
-                context.push(AppRoutes.propertyDetailsLocation(property.id)),
-          );
-        },
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          _PortfolioOverview(properties: _properties),
+          const SizedBox(height: 20),
+          _PerformanceOverview(
+            properties: _properties,
+            metrics: _listingMetrics,
+            loading: _metricsLoading,
+            error: _metricsError,
+            onRetry: _loadListingMetrics,
+          ),
+          const SizedBox(height: 24),
+          TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _searchQuery = value.trim()),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'Search by property or location',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                      icon: const Icon(Icons.close),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _StatusFilters(
+            selectedStatus: _selectedStatus,
+            properties: _properties,
+            onSelected: (status) => setState(() => _selectedStatus = status),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _showFilters,
+                icon: const Icon(Icons.tune, size: 18),
+                label: Text(
+                  _listingTypeFilter == null ? 'Filter' : 'Filter · 1',
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+              ),
+              const Spacer(),
+              PopupMenuButton<_ListingSort>(
+                tooltip: 'Sort listings',
+                initialValue: _sort,
+                onSelected: (sort) => setState(() => _sort = sort),
+                itemBuilder: (context) => _ListingSort.values
+                    .map(
+                      (sort) =>
+                          PopupMenuItem(value: sort, child: Text(sort.label)),
+                    )
+                    .toList(),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.sort, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        _sort.label,
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (visibleProperties.isEmpty)
+            _NoMatchingListings(
+              onClear: () {
+                _searchController.clear();
+                setState(() {
+                  _searchQuery = '';
+                  _selectedStatus = 'all';
+                  _listingTypeFilter = null;
+                });
+              },
+            )
+          else
+            ...visibleProperties.map((property) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _MyListingCard(
+                  property: property,
+                  metrics: _metricsError == null
+                      ? _listingMetrics[property.id]
+                      : null,
+                  canManage: property.ownerId == _currentUserId,
+                  deleting: _deletingPropertyId == property.id,
+                  onEdit: () => _editProperty(property),
+                  onDelete: () => _confirmDelete(property),
+                  onTap: () => context.push(
+                    AppRoutes.propertyDetailsLocation(property.id),
+                  ),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  List<PropertyWithRelations> get _visibleProperties {
+    final query = _searchQuery.toLowerCase();
+    final properties = _properties.where((property) {
+      final matchesStatus =
+          _selectedStatus == 'all' || property.status == _selectedStatus;
+      final matchesListingType =
+          _listingTypeFilter == null ||
+          property.listingType == _listingTypeFilter;
+      final searchText = [
+        property.title,
+        property.city,
+        property.address ?? '',
+      ].join(' ').toLowerCase();
+      return matchesStatus &&
+          matchesListingType &&
+          (query.isEmpty || searchText.contains(query));
+    }).toList();
+
+    properties.sort((first, second) {
+      return switch (_sort) {
+        _ListingSort.recentlyUpdated => _dateOf(
+          second.updatedAt,
+        ).compareTo(_dateOf(first.updatedAt)),
+        _ListingSort.priceLowToHigh => first.price.compareTo(second.price),
+        _ListingSort.priceHighToLow => second.price.compareTo(first.price),
+        _ListingSort.mostSaves =>
+          (_listingMetrics[second.id]?.saves ?? 0).compareTo(
+            _listingMetrics[first.id]?.saves ?? 0,
+          ),
+        _ListingSort.mostConversations =>
+          (_listingMetrics[second.id]?.conversations ?? 0).compareTo(
+            _listingMetrics[first.id]?.conversations ?? 0,
+          ),
+      };
+    });
+    return properties;
+  }
+
+  DateTime _dateOf(String value) =>
+      DateTime.tryParse(value)?.toLocal() ??
+      DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> _showFilters() async {
+    var selectedListingType = _listingTypeFilter;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.outline,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Filter listings',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Listing type',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children:
+                      [
+                        ('All', null),
+                        ('For sale', 'sale'),
+                        ('For rent', 'rent'),
+                      ].map((option) {
+                        final (label, value) = option;
+                        return ChoiceChip(
+                          label: Text(label),
+                          selected: selectedListingType == value,
+                          onSelected: (_) =>
+                              setSheetState(() => selectedListingType = value),
+                        );
+                      }).toList(),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () =>
+                          setSheetState(() => selectedListingType = null),
+                      child: const Text('Clear'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () {
+                        setState(
+                          () => _listingTypeFilter = selectedListingType,
+                        );
+                        Navigator.of(sheetContext).pop();
+                      },
+                      child: const Text('Show listings'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
+class _PortfolioOverview extends StatelessWidget {
+  const _PortfolioOverview({required this.properties});
+
+  final List<PropertyWithRelations> properties;
+
+  @override
+  Widget build(BuildContext context) {
+    final liveCount = properties
+        .where((property) => property.status == 'active')
+        .length;
+    final inactiveCount = properties.length - liveCount;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Your portfolio',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _PortfolioMetric(
+                  label: 'Total listings',
+                  value: properties.length,
+                ),
+                _PortfolioMetric(label: 'Live', value: liveCount, accent: true),
+                _PortfolioMetric(label: 'Inactive', value: inactiveCount),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PortfolioMetric extends StatelessWidget {
+  const _PortfolioMetric({
+    required this.label,
+    required this.value,
+    this.accent = false,
+  });
+
+  final String label;
+  final int value;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$value',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              color: accent ? AppColors.success : AppColors.onBackground,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _PerformanceOverview extends StatelessWidget {
+  const _PerformanceOverview({
+    required this.properties,
+    required this.metrics,
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final List<PropertyWithRelations> properties;
+  final Map<String, PropertyListingMetrics> metrics;
+  final bool loading;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final propertyIds = properties.map((property) => property.id).toSet();
+    final listedMetrics = metrics.entries
+        .where((entry) => propertyIds.contains(entry.key))
+        .map((entry) => entry.value);
+    final saves = listedMetrics.fold<int>(
+      0,
+      (total, item) => total + item.saves,
+    );
+    final conversations = listedMetrics.fold<int>(
+      0,
+      (total, item) => total + item.conversations,
+    );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Marketplace activity',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                Text('All time', style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const _PerformanceMetric(
+                  label: 'Views',
+                  value: '—',
+                  detail: 'Not tracked',
+                  icon: Icons.visibility_outlined,
+                ),
+                _PerformanceMetric(
+                  label: 'Saves',
+                  value: loading
+                      ? '…'
+                      : error == null
+                      ? '$saves'
+                      : '—',
+                  detail: 'Save activity',
+                  icon: Icons.favorite_border,
+                ),
+                _PerformanceMetric(
+                  label: 'Chats',
+                  value: loading
+                      ? '…'
+                      : error == null
+                      ? '$conversations'
+                      : '—',
+                  detail: 'Conversations',
+                  icon: Icons.chat_bubble_outline,
+                ),
+              ],
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      error!,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.error),
+                    ),
+                  ),
+                  TextButton(onPressed: onRetry, child: const Text('Retry')),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PerformanceMetric extends StatelessWidget {
+  const _PerformanceMetric({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final String detail;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Semantics(
+        label: '$label: $value. $detail',
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: AppColors.secondary),
+              const SizedBox(height: 6),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: AppColors.primary),
+              ),
+              Text(label, style: Theme.of(context).textTheme.labelMedium),
+              Text(
+                detail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.secondary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusFilters extends StatelessWidget {
+  const _StatusFilters({
+    required this.selectedStatus,
+    required this.properties,
+    required this.onSelected,
+  });
+
+  final String selectedStatus;
+  final List<PropertyWithRelations> properties;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    const statuses = [
+      ('all', 'All'),
+      ('active', 'Live'),
+      ('hidden', 'Hidden'),
+      ('sold', 'Sold'),
+      ('rented', 'Rented'),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: statuses.map((status) {
+          final (value, label) = status;
+          final count = value == 'all'
+              ? properties.length
+              : properties.where((property) => property.status == value).length;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilterChip(
+              label: Text('$label $count'),
+              selected: selectedStatus == value,
+              onSelected: (_) => onSelected(value),
+              showCheckmark: false,
+              selectedColor: AppColors.primary,
+              labelStyle: TextStyle(
+                color: selectedStatus == value
+                    ? AppColors.onPrimary
+                    : AppColors.onBackground,
+                fontWeight: FontWeight.w500,
+              ),
+              side: BorderSide(
+                color: selectedStatus == value
+                    ? AppColors.primary
+                    : AppColors.outlineVariant,
+              ),
+              backgroundColor: AppColors.surface,
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+class _NoMatchingListings extends StatelessWidget {
+  const _NoMatchingListings({required this.onClear});
+
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 20),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.search_off_rounded,
+            size: 42,
+            color: AppColors.placeholder,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'No listings match these filters.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          TextButton(onPressed: onClear, child: const Text('Clear filters')),
+        ],
+      ),
+    );
+  }
+}
+
+enum _ListingSort {
+  recentlyUpdated('Recently updated'),
+  priceLowToHigh('Price: low to high'),
+  priceHighToLow('Price: high to low'),
+  mostSaves('Most saves'),
+  mostConversations('Most chats');
+
+  const _ListingSort(this.label);
+
+  final String label;
+}
+
 class _MyListingCard extends StatelessWidget {
   const _MyListingCard({
     required this.property,
+    required this.metrics,
     required this.canManage,
     required this.deleting,
     required this.onEdit,
@@ -261,6 +867,7 @@ class _MyListingCard extends StatelessWidget {
   });
 
   final PropertyWithRelations property;
+  final PropertyListingMetrics? metrics;
   final bool canManage;
   final bool deleting;
   final VoidCallback onEdit;
@@ -277,123 +884,155 @@ class _MyListingCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       color: AppColors.surface,
-      child: InkWell(
-        onTap: onTap,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 112,
-              height: 132,
-              child: imageUrl == null
-                  ? _imagePlaceholder()
-                  : Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          _imagePlaceholder(),
-                    ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 128,
+                  height: 156,
+                  child: imageUrl == null
+                      ? _imagePlaceholder()
+                      : Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _imagePlaceholder(),
+                        ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _StatusChip(status: property.status),
-                        _ListingTypeChip(listingType: property.listingType),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            _StatusChip(status: property.status),
+                            _ListingTypeChip(listingType: property.listingType),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          property.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppFontConfig.fontFamily,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.onBackground,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_formatPrice(property.price)}'
+                          '${property.listingType == 'rent' ? ' / month' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppFontConfig.fontFamily,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${property.city} · ${_propertyTypeLabel(property.propertyType)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppFontConfig.fontFamily,
+                            fontSize: 14,
+                            color: AppColors.secondary,
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      property.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: AppFontConfig.fontFamily,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.onBackground,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_formatPrice(property.price)}'
-                      '${property.listingType == 'rent' ? ' / month' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: AppFontConfig.fontFamily,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${property.city} · ${_propertyTypeLabel(property.propertyType)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: AppFontConfig.fontFamily,
-                        fontSize: 14,
-                        color: AppColors.secondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                if (canManage)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: deleting
+                        ? const SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Padding(
+                              padding: EdgeInsets.all(14),
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : PopupMenuButton<_ListingAction>(
+                            tooltip: 'Listing actions',
+                            onSelected: (action) {
+                              switch (action) {
+                                case _ListingAction.edit:
+                                  onEdit();
+                                  break;
+                                case _ListingAction.delete:
+                                  onDelete();
+                                  break;
+                              }
+                            },
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(
+                                value: _ListingAction.edit,
+                                child: Text('Edit'),
+                              ),
+                              PopupMenuItem(
+                                value: _ListingAction.delete,
+                                child: Text('Delete'),
+                              ),
+                            ],
+                            icon: const Icon(
+                              Icons.more_vert,
+                              color: AppColors.secondary,
+                            ),
+                          ),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.only(right: 12),
+                    child: Icon(
+                      Icons.chevron_right,
+                      color: AppColors.secondary,
+                    ),
+                  ),
+              ],
             ),
-            if (canManage)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: deleting
-                    ? const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Padding(
-                          padding: EdgeInsets.all(14),
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : PopupMenuButton<_ListingAction>(
-                        tooltip: 'Listing actions',
-                        onSelected: (action) {
-                          switch (action) {
-                            case _ListingAction.edit:
-                              onEdit();
-                              break;
-                            case _ListingAction.delete:
-                              onDelete();
-                              break;
-                          }
-                        },
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(
-                            value: _ListingAction.edit,
-                            child: Text('Edit'),
-                          ),
-                          PopupMenuItem(
-                            value: _ListingAction.delete,
-                            child: Text('Delete'),
-                          ),
-                        ],
-                        icon: const Icon(
-                          Icons.more_vert,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-              )
-            else
-              const Padding(
-                padding: EdgeInsets.only(right: 12),
-                child: Icon(Icons.chevron_right, color: AppColors.secondary),
-              ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+            child: Row(
+              children: [
+                _ListingMetric(
+                  label: 'Views',
+                  value: '—',
+                  icon: Icons.visibility_outlined,
+                  tooltip: 'View tracking is not available yet',
+                ),
+                _ListingMetric(
+                  label: 'Saves',
+                  value: metrics == null ? '—' : '${metrics!.saves}',
+                  icon: Icons.favorite_border,
+                  tooltip: 'All-time save activity',
+                ),
+                _ListingMetric(
+                  label: 'Chats',
+                  value: metrics == null ? '—' : '${metrics!.conversations}',
+                  icon: Icons.chat_bubble_outline,
+                  tooltip: 'Buyer conversations',
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -429,6 +1068,59 @@ class _MyListingCard extends StatelessWidget {
   }
 }
 
+class _ListingMetric extends StatelessWidget {
+  const _ListingMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tooltip,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final displayLabel = value == '1'
+        ? switch (label) {
+            'Saves' => 'Save',
+            'Chats' => 'Chat',
+            _ => label,
+          }
+        : label;
+
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: Semantics(
+          label: '$displayLabel: $value. $tooltip',
+          child: ExcludeSemantics(
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: AppColors.secondary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '$value $displayLabel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.onBackground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum _ListingAction { edit, delete }
 
 class _StatusChip extends StatelessWidget {
@@ -439,7 +1131,7 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
-      'active' => ('Active', AppColors.success),
+      'active' => ('Live', AppColors.success),
       'sold' => ('Sold', AppColors.secondary),
       'rented' => ('Rented', AppColors.secondary),
       'hidden' => ('Hidden', AppColors.placeholder),

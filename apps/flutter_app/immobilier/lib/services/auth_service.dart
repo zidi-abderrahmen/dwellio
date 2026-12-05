@@ -54,6 +54,19 @@ class AuthService {
     }
   }
 
+  /// Resends the confirmation email for a pending signup.
+  Future<void> resendSignupConfirmation(String email) async {
+    try {
+      await _client.auth.resend(email: email.trim(), type: OtpType.signup);
+    } on AuthException catch (e) {
+      throw AuthFailure(_friendlyMessage(e));
+    } catch (_) {
+      throw const AuthFailure(
+        'Connection problem. Please check your internet connection.',
+      );
+    }
+  }
+
   /// Authenticates an existing user using their email and password.
   Future<AuthResponse> signIn({
     required String email,

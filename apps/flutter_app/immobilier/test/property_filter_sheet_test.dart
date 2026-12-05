@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(1), '200000');
     await tester.enterText(find.byType(TextFormField).at(2), '50000');
-    await tester.tap(find.text('Apply Filters'));
+    await tester.tap(find.text('Show results'));
     await tester.pumpAndSettle();
 
     expect(result, isNull);
@@ -82,11 +82,52 @@ void main() {
     );
 
     await tester.enterText(find.byType(TextFormField).at(2), '250000');
-    await tester.tap(find.text('Apply Filters'));
+    await tester.tap(find.text('Show results'));
     await tester.pumpAndSettle();
 
     expect(result?.minPrice, 200000);
     expect(result?.maxPrice, 250000);
+  });
+
+  testWidgets('selection chips return the chosen filter values', (
+    tester,
+  ) async {
+    PropertyFilters? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showModalBottomSheet<PropertyFilters>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (context) => const PropertyFilterSheet(
+                    initialFilters: PropertyFilters(),
+                  ),
+                );
+              },
+              child: const Text('Open filters'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open filters'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Rent'));
+    await tester.tap(find.text('Rent'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Villa'));
+    await tester.tap(find.text('Villa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show results'));
+    await tester.pumpAndSettle();
+
+    expect(result?.listingType, ListingType.rent);
+    expect(result?.propertyType, PropertyType.villa);
   });
 
   testWidgets('reset returns empty filters', (tester) async {

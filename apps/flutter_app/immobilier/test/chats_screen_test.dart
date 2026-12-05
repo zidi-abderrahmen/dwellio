@@ -41,7 +41,42 @@ void main() {
       chatService: _FakeChatService(conversations: const []),
     );
 
-    expect(find.text('No conversations yet.'), findsOneWidget);
+    expect(find.text('Your conversations will appear here'), findsOneWidget);
+  });
+
+  testWidgets('search filters conversations by contact or property title', (
+    tester,
+  ) async {
+    await _pumpChats(
+      tester,
+      userId: 'buyer',
+      chatService: _FakeChatService(
+        conversations: const [_conversation, _secondConversation],
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), 'Seaside');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Seaside villa'), findsOneWidget);
+    expect(find.text('Apartment in Tunis'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apartment in Tunis'), findsOneWidget);
+    expect(find.text('Seaside villa'), findsOneWidget);
+  });
+
+  testWidgets('shows a useful empty state when search has no matches', (
+    tester,
+  ) async {
+    await _pumpChats(tester, userId: 'buyer', chatService: _FakeChatService());
+
+    await tester.enterText(find.byType(TextField), 'No matching property');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No conversations found'), findsOneWidget);
+    expect(find.text('Clear search'), findsOneWidget);
   });
 
   testWidgets('shows an error and retry action when loading fails', (
@@ -117,6 +152,16 @@ const _conversation = ChatConversation(
   propertyTitle: 'Apartment in Tunis',
   buyer: ChatParticipant(fullName: 'Buyer Name'),
   owner: ChatParticipant(fullName: 'Owner Name'),
+);
+
+const _secondConversation = ChatConversation(
+  id: 'chat-2',
+  propertyId: 'property-2',
+  buyerId: 'buyer',
+  ownerId: 'owner-2',
+  propertyTitle: 'Seaside villa',
+  buyer: ChatParticipant(fullName: 'Buyer Name'),
+  owner: ChatParticipant(fullName: 'Coastal Homes'),
 );
 
 class _FakeChatService implements ChatService {

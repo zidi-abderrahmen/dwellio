@@ -19,15 +19,23 @@ class ChatsScreen extends ConsumerStatefulWidget {
 
 class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   late final ChatService _chatService = widget.chatService ?? ChatService();
+  final _searchController = TextEditingController();
 
   List<ChatConversation> _conversations = const [];
   bool _loading = true;
   String? _error;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _loadConversations();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadConversations() async {
@@ -65,15 +73,74 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   }
 
   Widget _buildLoadingState() {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(color: AppColors.primary),
-          SizedBox(height: 14),
-          Text('Loading your conversations...'),
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Container(
+          width: 180,
+          height: 24,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: 240,
+          height: 16,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceVariant,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        const SizedBox(height: 24),
+        for (var index = 0; index < 5; index++) ...[
+          Container(
+            height: 90,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.outlineVariant),
+            ),
+            child: Row(
+              children: [
+                const CircleAvatar(
+                  radius: 26,
+                  backgroundColor: AppColors.surfaceVariant,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 140,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 190,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -95,7 +162,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
             ),
             const SizedBox(height: 22),
             Text(
-              'No conversations yet.',
+              'Your conversations will appear here',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -114,6 +181,42 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
               onPressed: () => context.go(AppRoutes.home),
               icon: const Icon(Icons.search),
               label: const Text('Explore properties'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoSearchResults() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.search_off_rounded,
+              size: 42,
+              color: AppColors.placeholder,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'No conversations found',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Try another name or property title.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.secondary),
+            ),
+            TextButton(
+              onPressed: () {
+                _searchController.clear();
+                setState(() => _searchQuery = '');
+              },
+              child: const Text('Clear search'),
             ),
           ],
         ),
@@ -161,44 +264,24 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     );
   }
 
-  Widget _buildListHeader(BuildContext context) {
+  Widget _buildListHeader(BuildContext context, int count) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 18),
+      padding: const EdgeInsets.fromLTRB(4, 20, 4, 12),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your conversations',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Property questions and updates',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: AppColors.secondary),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(20),
-            ),
             child: Text(
-              '${_conversations.length}',
-              style: const TextStyle(
-                color: AppColors.primary,
+              'Recent conversations',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
+                color: AppColors.onSurface,
               ),
             ),
+          ),
+          Text(
+            '$count ${count == 1 ? 'conversation' : 'conversations'}',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.secondary),
           ),
         ],
       ),
@@ -367,14 +450,53 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     return MaterialLocalizations.of(context).formatShortDate(localTime);
   }
 
+  List<ChatConversation> _filterConversations(String userId) {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _conversations;
+
+    return _conversations.where((conversation) {
+      final participant = conversation.buyerId == userId
+          ? conversation.owner
+          : conversation.ownerId == userId
+          ? conversation.buyer
+          : null;
+      final name = participant?.fullName?.trim() ?? '';
+      return name.toLowerCase().contains(query) ||
+          conversation.propertyTitle.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      onChanged: (value) => setState(() => _searchQuery = value),
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: 'Search people or properties',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searchQuery.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() => _searchQuery = '');
+                },
+                icon: const Icon(Icons.close),
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final userId = ref.watch(sessionProvider)?.user.id ?? '';
+    final visibleConversations = _filterConversations(userId);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Chats'),
+        title: const Text('Messages'),
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
         actions: [
@@ -392,21 +514,38 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
           ? _buildErrorState()
           : _conversations.isEmpty
           ? _buildEmptyState(context)
-          : RefreshIndicator(
-              onRefresh: _loadConversations,
-              child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: _conversations.length + 1,
-                itemBuilder: (context, index) {
-                  if (index == 0) return _buildListHeader(context);
-                  return _buildConversationCard(
-                    context,
-                    _conversations[index - 1],
-                    userId,
-                  );
-                },
-              ),
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                  child: _buildSearchField(),
+                ),
+                Expanded(
+                  child: visibleConversations.isEmpty
+                      ? _buildNoSearchResults()
+                      : RefreshIndicator(
+                          onRefresh: _loadConversations,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            itemCount: visibleConversations.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == 0) {
+                                return _buildListHeader(
+                                  context,
+                                  visibleConversations.length,
+                                );
+                              }
+                              return _buildConversationCard(
+                                context,
+                                visibleConversations[index - 1],
+                                userId,
+                              );
+                            },
+                          ),
+                        ),
+                ),
+              ],
             ),
     );
   }

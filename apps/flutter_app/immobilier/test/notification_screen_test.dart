@@ -18,7 +18,7 @@ void main() {
     final service = _FakeNotificationService(controller.stream);
     await _pumpNotifications(tester, service);
 
-    expect(find.text('Loading notifications...'), findsOneWidget);
+    expect(find.byKey(const Key('notification-loading-state')), findsOneWidget);
     expect(service.requestedUserId, 'user-1');
 
     controller.add([
@@ -41,7 +41,7 @@ void main() {
         data: const {'chat_id': 'chat-1', 'property_title': 'Sunny apartment'},
       ),
     ]);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('New message from Ahmed'), findsOneWidget);
     expect(find.text('Is the apartment still available?'), findsOneWidget);
@@ -79,7 +79,7 @@ void main() {
         data: const {'chat_id': 'chat-1'},
       ),
     ]);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Another new message'), findsOneWidget);
   });
@@ -93,7 +93,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('No notifications yet.'), findsOneWidget);
+    expect(find.text("You're all caught up"), findsOneWidget);
   });
 
   testWidgets('shows an error state when the notification stream fails', (
@@ -109,13 +109,57 @@ void main() {
     expect(find.textContaining('connection failed'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
   });
+
+  testWidgets('filters by category and marks unread notifications as read', (
+    tester,
+  ) async {
+    final service = _FakeNotificationService(
+      Stream.value([
+        _notification(
+          id: 'message',
+          type: 'new_message',
+          title: 'New message from Ahmed',
+          body: 'Is the apartment still available?',
+          createdAt: DateTime.now().toIso8601String(),
+          isRead: false,
+          data: const {'chat_id': 'chat-1'},
+        ),
+        _notification(
+          id: 'listing',
+          type: 'favorite_added',
+          title: 'Someone saved your property',
+          body: 'Sunny apartment',
+          createdAt: DateTime.now()
+              .subtract(const Duration(days: 1))
+              .toIso8601String(),
+          isRead: false,
+          data: const {'property_id': 'property-1'},
+        ),
+      ]),
+    );
+    await _pumpNotifications(tester, service);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Needs attention'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Listings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('New message from Ahmed'), findsNothing);
+    expect(find.text('Someone saved your property'), findsOneWidget);
+    await tester.tap(find.text('Mark all as read'));
+    await tester.pumpAndSettle();
+
+    expect(service.markedNotificationIds, containsAll(['message', 'listing']));
+    expect(find.text('0 unread · 2 total'), findsOneWidget);
+  });
 }
 
 Future<void> _pumpNotifications(
   WidgetTester tester,
   NotificationService notificationService,
 ) async {
-  tester.view.physicalSize = const Size(800, 900);
+  tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -170,6 +214,7 @@ class _FakeNotificationService implements NotificationService {
 
   final Stream<List<Map<String, dynamic>>> stream;
   String? requestedUserId;
+  final List<String> markedNotificationIds = [];
 
   @override
   Future<List<Map<String, dynamic>>> getNotifications(String userId) async =>
@@ -179,7 +224,9 @@ class _FakeNotificationService implements NotificationService {
   Future<int> getUnreadCount(String userId) async => 0;
 
   @override
-  Future<void> markAsRead(String notificationId) async {}
+  Future<void> markAsRead(String notificationId) async {
+    markedNotificationIds.add(notificationId);
+  }
 
   @override
   Stream<List<Map<String, dynamic>>> notificationsStream(String userId) {
