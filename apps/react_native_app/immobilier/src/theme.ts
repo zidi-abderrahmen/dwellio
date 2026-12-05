@@ -3,27 +3,27 @@ import { Platform } from 'react-native';
 
 // Brand colors
 const colors = {
-  primary: '#00677F',
-  secondary: '#40484C',
+  primary: '#0B6B63',
+  secondary: '#5F6B68',
 
-  background: '#F8F9FA',
+  background: '#F7F8F6',
   surface: '#FFFFFF',
-  surfaceVariant: '#EFF1F2',
+  surfaceVariant: '#EFF2EF',
 
   onPrimary: '#FFFFFF',
   onSecondary: '#FFFFFF',
-  onBackground: '#191C1D',
-  onSurface: '#191C1D',
-  onSurfaceVariant: '#40484C',
+  onBackground: '#17211F',
+  onSurface: '#17211F',
+  onSurfaceVariant: '#5F6B68',
 
-  outline: '#BFC8CC',
-  outlineVariant: '#E1E3E4',
+  outline: '#D4DDD8',
+  outlineVariant: '#E4E9E6',
 
-  error: '#BA1A1A',
-  success: '#2E7D32',
+  error: '#B42318',
+  success: '#237A52',
 
-  favorite: '#D32F2F',
-  placeholder: '#70787D',
+  favorite: '#B42318',
+  placeholder: '#5F6B68',
 
   featured: '#FFDDB8',
   onFeatured: '#2C1600',

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, View, StyleSheet } from 'react-native';
+import { ActivityIndicator, Text, View, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   Stack,
@@ -12,6 +12,7 @@ import {
 import { AuthProvider, useAuthSession } from '../context/AuthContext';
 import { FavoriteProvider } from '../context/FavoriteContext';
 import { NotificationProvider } from '../context/NotificationContext';
+import { AppLogo } from '../components/AppLogo';
 import { theme } from '../theme';
 
 // --------------------------------------------------
@@ -91,7 +92,14 @@ function RootNavigator() {
   if (isLoading) {
     return (
       <View style={styles.splash}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <AppLogo size={64} />
+        <Text style={styles.brand}>DWELLIO</Text>
+        <ActivityIndicator
+          size="small"
+          color={theme.colors.primary}
+          accessibilityLabel="Loading DWELLIO"
+        />
+        <Text style={styles.loadingText}>Getting your home search ready</Text>
       </View>
     );
   }
@@ -100,7 +108,14 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="my-listings" />
+      <Stack.Screen
+        name="my-listings"
+        options={{ animation: 'slide_from_right' }}
+      />
+      <Stack.Screen
+        name="notifications"
+        options={{ animation: 'slide_from_right' }}
+      />
       <Stack.Screen
         name="chat/[id]"
         options={{ animation: 'slide_from_right' }}
@@ -133,5 +148,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: theme.colors.background,
+    gap: 12,
+  },
+  brand: {
+    color: theme.colors.onBackground,
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 2,
+    marginBottom: 20,
+  },
+  loadingText: {
+    color: theme.colors.secondary,
+    fontSize: 14,
   },
 });
