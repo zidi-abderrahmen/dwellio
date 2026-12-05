@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
 import {
   Keyboard,
-  StyleSheet,
-  View,
-  Text,
   Pressable,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { HelperText, TextInput } from 'react-native-paper';
@@ -15,7 +12,7 @@ import { HelperText, TextInput } from 'react-native-paper';
 import { Validators } from '../../core/validators';
 import { getFriendlyAuthErrorMessage } from '../../core/auth-errors';
 import { signIn } from '../../services/authService';
-import { theme, spacing } from '../../theme';
+import { theme, spacing, radius } from '../../theme';
 
 import {
   AuthCard,
@@ -69,9 +66,6 @@ export default function LoginScreen() {
 
     try {
       await signIn(email.trim(), password);
-
-      // Root layout observes the Supabase session.
-      // Navigation is handled by the root authentication flow.
     } catch (error) {
       setSnackbarMessage(getFriendlyAuthErrorMessage(error));
     } finally {
@@ -103,274 +97,162 @@ export default function LoginScreen() {
 
   return (
     <AuthScaffold
-      leadingIcon="close"
+      leadingIcon="arrow-left"
       onLeadingPress={close}
       leadingDisabled={loading}
       snackbarMessage={snackbarMessage}
       onDismissSnackbar={() => setSnackbarMessage('')}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardContainer}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Header */}
-          <View style={styles.headerContainer}>
-            <View style={styles.brandIcon}>
-              <Text style={styles.brandIconText}>⌂</Text>
+      <View style={styles.page}>
+        <AuthHeader
+          title="Welcome home."
+          subtitle="Sign in to save homes and continue your conversations."
+        />
+
+        <AuthCard>
+          <View style={styles.form}>
+            <View>
+              <TextInput
+                mode="outlined"
+                label="Email address"
+                placeholder="name@example.com"
+                value={email}
+                onChangeText={handleEmailChange}
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="next"
+                error={Boolean(errors.email)}
+                theme={theme}
+                style={styles.input}
+                outlineStyle={styles.inputOutline}
+                accessibilityLabel="Email address"
+                accessibilityHint="Enter the email address for your account"
+              />
+              <HelperText
+                type="error"
+                visible={Boolean(errors.email)}
+                theme={theme}
+              >
+                {errors.email}
+              </HelperText>
             </View>
 
-            <AuthHeader
-              title="Welcome Back"
-              subtitle="Sign in to discover your next place."
+            <View>
+              <TextInput
+                mode="outlined"
+                label="Password"
+                placeholder="Enter your password"
+                value={password}
+                onChangeText={handlePasswordChange}
+                secureTextEntry={obscure}
+                textContentType="password"
+                autoComplete="current-password"
+                autoCapitalize="none"
+                returnKeyType="done"
+                onSubmitEditing={() => void submit()}
+                right={
+                  <TextInput.Icon
+                    icon={obscure ? 'eye-outline' : 'eye-off-outline'}
+                    onPress={() => setObscure(previous => !previous)}
+                    accessibilityLabel={
+                      obscure ? 'Show password' : 'Hide password'
+                    }
+                  />
+                }
+                error={Boolean(errors.password)}
+                theme={theme}
+                style={styles.input}
+                outlineStyle={styles.inputOutline}
+                accessibilityLabel="Password"
+                accessibilityHint="Enter your account password"
+              />
+              <HelperText
+                type="error"
+                visible={Boolean(errors.password)}
+                theme={theme}
+              >
+                {errors.password}
+              </HelperText>
+            </View>
+
+            <AuthSubmitButton
+              label="Sign in"
+              loading={loading}
+              onPress={() => void submit()}
             />
 
-            <Text style={styles.headerDescription}>
-              Your dream property is just one step away.
+            <Text style={styles.reassurance}>
+              Your account details are protected.
             </Text>
           </View>
+        </AuthCard>
 
-          {/* Form */}
-          <AuthCard>
-            <View style={styles.form}>
-              <View style={styles.formHeading}>
-                <Text style={styles.formTitle}>Sign in</Text>
-                <Text style={styles.formSubtitle}>
-                  Enter your credentials to continue.
-                </Text>
-              </View>
+        <View style={styles.footer}>
+          <AuthSwitchPrompt
+            prompt="New to DWELLIO?"
+            actionLabel="Create an account"
+            disabled={loading}
+            onPress={() =>
+              router.replace({
+                pathname: '/register' as never,
+                params: from ? { from } : {},
+              })
+            }
+          />
 
-              {/* Email */}
-              <View>
-                <TextInput
-                  mode="outlined"
-                  label="Email address"
-                  placeholder="example@email.com"
-                  value={email}
-                  onChangeText={handleEmailChange}
-                  keyboardType="email-address"
-                  textContentType="emailAddress"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="next"
-                  left={
-                    <TextInput.Icon
-                      icon="email-outline"
-                      color={colors.onSurfaceVariant}
-                    />
-                  }
-                  error={Boolean(errors.email)}
-                  theme={theme}
-                  style={styles.input}
-                  outlineStyle={styles.inputOutline}
-                  accessibilityLabel="Email address"
-                />
-
-                <HelperText
-                  type="error"
-                  visible={Boolean(errors.email)}
-                  theme={theme}
-                >
-                  {errors.email}
-                </HelperText>
-              </View>
-
-              {/* Password */}
-              <View>
-                <TextInput
-                  mode="outlined"
-                  label="Password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChangeText={handlePasswordChange}
-                  secureTextEntry={obscure}
-                  textContentType="password"
-                  autoComplete="current-password"
-                  autoCapitalize="none"
-                  returnKeyType="done"
-                  onSubmitEditing={() => void submit()}
-                  left={
-                    <TextInput.Icon
-                      icon="lock-outline"
-                      color={colors.onSurfaceVariant}
-                    />
-                  }
-                  right={
-                    <TextInput.Icon
-                      icon={obscure ? 'eye-outline' : 'eye-off-outline'}
-                      onPress={() => setObscure(previous => !previous)}
-                      accessibilityLabel={
-                        obscure ? 'Show password' : 'Hide password'
-                      }
-                    />
-                  }
-                  error={Boolean(errors.password)}
-                  theme={theme}
-                  style={styles.input}
-                  outlineStyle={styles.inputOutline}
-                  accessibilityLabel="Password"
-                />
-
-                <HelperText
-                  type="error"
-                  visible={Boolean(errors.password)}
-                  theme={theme}
-                >
-                  {errors.password}
-                </HelperText>
-              </View>
-
-              {/* Sign in button */}
-              <View style={styles.buttonContainer}>
-                <AuthSubmitButton
-                  label="Sign in"
-                  loading={loading}
-                  onPress={() => void submit()}
-                />
-              </View>
-
-              {/* Security note */}
-              <View style={styles.securityContainer}>
-                <Text style={styles.securityIcon}>✦</Text>
-                <Text style={styles.securityText}>
-                  Your information is safe and secure.
-                </Text>
-              </View>
-            </View>
-          </AuthCard>
-
-          {/* Footer */}
-          <View style={styles.footer}>
-            <AuthSwitchPrompt
-              prompt="New to DWELLIO?"
-              actionLabel="Create an account"
-              disabled={loading}
-              onPress={() =>
-                router.replace({
-                  pathname: '/register' as never,
-                  params: from ? { from } : {},
-                })
-              }
-            />
-          </View>
-
-          <Text style={styles.footerCaption}>
-            FIND YOUR PLACE. MAKE IT HOME.
-          </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          <Pressable
+            onPress={() => router.replace('/')}
+            disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Continue exploring without signing in"
+            style={styles.guestAction}
+          >
+            <Text style={styles.guestActionText}>Continue exploring</Text>
+          </Pressable>
+        </View>
+      </View>
     </AuthScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  keyboardContainer: {
-    flex: 1,
-  },
-
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
+  page: {
     paddingBottom: spacing.xl,
   },
-
-  headerContainer: {
-    alignItems: 'center',
-    marginBottom: spacing.xl,
-  },
-
-  brandIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-
-  brandIconText: {
-    color: colors.onPrimary,
-    fontSize: 42,
-    fontWeight: '600',
-    lineHeight: 48,
-  },
-
-  headerDescription: {
-    color: colors.onSurfaceVariant,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: spacing.sm,
-  },
-
   form: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
-
-  formHeading: {
-    marginBottom: spacing.sm,
-  },
-
-  formTitle: {
-    fontSize: 23,
-    fontWeight: '700',
-    color: colors.onSurface,
-    marginBottom: 5,
-  },
-
-  formSubtitle: {
-    fontSize: 13,
-    color: colors.onSurfaceVariant,
-  },
-
   input: {
+    minHeight: 56,
     backgroundColor: colors.surface,
-    fontSize: 14,
+    fontSize: 16,
   },
-
   inputOutline: {
-    borderRadius: 14,
+    borderRadius: radius.md,
   },
-
-  buttonContainer: {
-    marginTop: spacing.sm,
+  reassurance: {
+    color: colors.secondary,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
-
-  securityContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 7,
-    marginTop: spacing.sm,
-  },
-
-  securityIcon: {
-    color: colors.primary,
-    fontSize: 15,
-  },
-
-  securityText: {
-    fontSize: 12,
-    color: colors.onSurfaceVariant,
-  },
-
   footer: {
     alignItems: 'center',
-    marginTop: spacing.xl,
-  },
-
-  footerCaption: {
-    textAlign: 'center',
     marginTop: spacing.lg,
-    fontSize: 10,
-    letterSpacing: 2,
+  },
+  guestAction: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
+  },
+  guestActionText: {
+    color: colors.primary,
+    fontSize: 15,
     fontWeight: '600',
-    color: colors.onSurfaceVariant,
-    opacity: 0.7,
   },
 });
