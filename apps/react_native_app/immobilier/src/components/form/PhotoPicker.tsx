@@ -22,6 +22,7 @@ interface PhotoPickerProps {
  progress: { current: number; total: number } | null;
  onPick: () => void;
  onRemove: (key: string) => void;
+ onMove: (key: string, direction: -1 | 1) => void;
 }
 
 export function PhotoPicker({
@@ -33,6 +34,7 @@ export function PhotoPicker({
  progress,
  onPick,
  onRemove,
+ onMove,
 }: PhotoPickerProps) {
  const uploadedCount = images.filter((i) => i.uploaded).length;
  const canAdd = !disabled && !picking && images.length < maxImages;
@@ -52,6 +54,11 @@ export function PhotoPicker({
  contentFit="cover"
  alt={`Photo ${index + 1}`}
  />
+ {index === 0 ? (
+ <View style={styles.coverBadge}>
+ <Text style={styles.coverBadgeText}>COVER</Text>
+ </View>
+ ) : null}
  {image.uploaded ? (
  <View style={styles.uploadedBadge}>
  <Ionicons name="checkmark" size={12} color={colors.onPrimary} />
@@ -61,17 +68,49 @@ export function PhotoPicker({
  accessibilityLabel={`Remove photo ${index + 1}`}
  accessibilityRole="button"
  disabled={disabled}
+ hitSlop={11}
  onPress={() => onRemove(image.key)}
  style={styles.removeButton}
  >
  <Ionicons name="close" size={14} color={colors.onPrimary} />
  </Pressable>
+ {images.length > 1 ? (
+ <View style={styles.moveActions}>
+ <Pressable
+ accessibilityLabel={`Move photo ${index + 1} earlier`}
+ accessibilityRole="button"
+ disabled={disabled || index === 0}
+ hitSlop={7}
+ onPress={() => onMove(image.key, -1)}
+ style={[
+ styles.moveButton,
+ (disabled || index === 0) && styles.moveButtonDisabled,
+ ]}
+ >
+ <Ionicons name="chevron-up" size={17} color={colors.onPrimary} />
+ </Pressable>
+ <Pressable
+ accessibilityLabel={`Move photo ${index + 1} later`}
+ accessibilityRole="button"
+ disabled={disabled || index === images.length - 1}
+ hitSlop={7}
+ onPress={() => onMove(image.key, 1)}
+ style={[
+ styles.moveButton,
+ (disabled || index === images.length - 1) &&
+ styles.moveButtonDisabled,
+ ]}
+ >
+ <Ionicons name="chevron-down" size={17} color={colors.onPrimary} />
+ </Pressable>
+ </View>
+ ) : null}
  </View>
  ))}
 
  {images.length < maxImages ? (
  <Pressable
- accessibilityLabel="Add photos"
+ accessibilityLabel="Choose photos"
  accessibilityRole="button"
  disabled={!canAdd}
  onPress={onPick}
@@ -82,11 +121,11 @@ export function PhotoPicker({
  ) : (
  <>
  <Ionicons
- name="camera-outline"
+ name="images-outline"
  size={26}
  color={colors.primary}
  />
- <Text style={styles.addText}>Add</Text>
+ <Text style={styles.addText}>Choose</Text>
  </>
  )}
  </Pressable>
@@ -156,6 +195,37 @@ const styles = StyleSheet.create({
  alignItems: 'center',
  justifyContent: 'center',
  },
+ coverBadge: {
+ position: 'absolute',
+ top: 5,
+ left: 5,
+ paddingHorizontal: 6,
+ paddingVertical: 3,
+ borderRadius: radius.sm,
+ backgroundColor: colors.primary,
+ },
+ coverBadgeText: {
+ ...typography.caption,
+ color: colors.onPrimary,
+ fontSize: 9,
+ fontWeight: '700',
+ },
+ moveActions: {
+ position: 'absolute',
+ right: 4,
+ bottom: 4,
+ flexDirection: 'row',
+ gap: 4,
+ },
+ moveButton: {
+ width: 30,
+ height: 30,
+ alignItems: 'center',
+ justifyContent: 'center',
+ borderRadius: radius.full,
+ backgroundColor: 'rgba(0,0,0,0.65)',
+ },
+ moveButtonDisabled: { opacity: 0.4 },
  addTile: {
  alignItems: 'center',
  justifyContent: 'center',

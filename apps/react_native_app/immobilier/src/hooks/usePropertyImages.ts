@@ -83,6 +83,22 @@ export function usePropertyImages({ maxImages }: UsePropertyImagesOptions) {
  setMessage(null);
  }, []);
 
+ const move = useCallback((key: string, direction: -1 | 1) => {
+ setImages((prev) => {
+ const fromIndex = prev.findIndex((image) => image.key === key);
+ const toIndex = fromIndex + direction;
+ if (fromIndex < 0 || toIndex < 0 || toIndex >= prev.length) return prev;
+
+ const reordered = [...prev];
+ [reordered[fromIndex], reordered[toIndex]] = [
+ reordered[toIndex],
+ reordered[fromIndex],
+ ];
+ return reordered.map((image, position) => ({ ...image, position }));
+ });
+ setMessage(null);
+ }, []);
+
  const reset = useCallback(() => {
  setImages([]);
  setMessage(null);
@@ -111,6 +127,7 @@ export function usePropertyImages({ maxImages }: UsePropertyImagesOptions) {
  message,
  pick,
  remove,
+ move,
  reset,
  markUploaded,
  setMessage,
