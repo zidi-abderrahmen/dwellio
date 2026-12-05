@@ -8,7 +8,7 @@ import { formatRelativeTime } from '../../lib/formatters';
 import type { ChatWithRelations } from '../../types/chat';
 
 const colors = theme.colors;
-const EMPTY_PREVIEW = 'No messages yet — say hello 👋';
+const EMPTY_PREVIEW = 'No messages yet — start the conversation';
 
 interface Props {
   chat: ChatWithRelations;
@@ -23,17 +23,15 @@ export const ConversationRow = React.memo(function ConversationRow({
 }: Props) {
   const isBuyer = userId === chat.buyer_id;
   const participant = isBuyer ? chat.owner : chat.buyer;
-
   const displayName = participant?.full_name?.trim() || 'Unknown participant';
+  const participantRole = isBuyer ? 'Listing owner' : 'Buyer';
   const propertyTitle = chat.properties?.title ?? 'Untitled property';
   const avatarUrl = participant?.avatar_url ?? null;
-  const role = isBuyer ? 'Buyer' : 'Owner';
   const time = formatRelativeTime(chat.last_message_at);
 
   const lastMessage = chat.last_message;
   const unreadCount = chat.unread_count ?? 0;
   const hasUnread = unreadCount > 0;
-
   const isOwnLast = !!lastMessage && lastMessage.sender_id === userId;
   const previewFailed = !!lastMessage && lastMessage.status === 'failed';
   const isRead = isOwnLast && lastMessage?.is_read === true;
@@ -52,15 +50,16 @@ export const ConversationRow = React.memo(function ConversationRow({
     const lastBit = lastMessage
       ? `${isOwnLast ? 'You said: ' : 'Last message: '}${previewText}`
       : 'No messages yet.';
-    return `Conversation with ${displayName} about ${propertyTitle}. ${unreadBit}${lastBit}`;
+    return `Property conversation about ${propertyTitle} with ${displayName}, ${participantRole}. ${unreadBit}${lastBit}`;
   }, [
     displayName,
-    propertyTitle,
     hasUnread,
-    unreadCount,
-    lastMessage,
     isOwnLast,
+    lastMessage,
+    participantRole,
     previewText,
+    propertyTitle,
+    unreadCount,
   ]);
 
   const handlePress = useCallback(() => {
@@ -70,87 +69,109 @@ export const ConversationRow = React.memo(function ConversationRow({
   return (
     <Pressable
       onPress={handlePress}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      style={({ pressed }) => [
+        styles.card,
+        hasUnread && styles.cardUnread,
+        pressed && styles.cardPressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint="Opens this property conversation"
     >
-      <View style={styles.avatarContainer}>
-        {avatarUrl ? (
-          <Image
-            source={{ uri: avatarUrl }}
-            style={styles.avatar}
-            contentFit="cover"
-            transition={200}
-            alt={`${displayName} avatar`}
-          />
-        ) : (
-          <View style={styles.avatarPlaceholder}>
-            <Ionicons name="person" size={22} color={colors.secondary} />
-          </View>
-        )}
-      </View>
-
-      <View style={styles.body}>
-        {/* Name + time */}
-        <View style={styles.lineTop}>
-          <Text
-            style={[styles.participantName, hasUnread && styles.participantNameUnread]}
-            numberOfLines={1}
-          >
-            {displayName}
-          </Text>
-          {time ? (
-            <Text style={[styles.time, hasUnread && styles.timeUnread]}>
-              {time}
-            </Text>
-          ) : null}
+      <View style={styles.propertyHeader}>
+        <View style={styles.propertyIcon}>
+          <Ionicons name="home-outline" size={20} color={colors.primary} />
         </View>
-
-        {/* Role + property */}
-        <View style={styles.lineMeta}>
-          <View style={styles.roleBadge}>
-            <Text style={styles.roleBadgeText}>{role}</Text>
-          </View>
+        <View style={styles.propertyCopy}>
+          <Text style={styles.propertyEyebrow}>PROPERTY</Text>
           <Text style={styles.propertyTitle} numberOfLines={1}>
             {propertyTitle}
           </Text>
         </View>
+        {hasUnread ? (
+          <View style={styles.unreadBadge}>
+            <Text style={styles.unreadBadgeText}>
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </Text>
+          </View>
+        ) : (
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={colors.secondary}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+        )}
+      </View>
 
-        {/* Preview + read state + unread badge */}
-        <View style={styles.linePreview}>
-          <Text
-            style={[
-              styles.preview,
-              hasUnread && styles.previewUnread,
-              previewFailed && styles.previewFailed,
-              !lastMessage && styles.previewEmpty,
-            ]}
-            numberOfLines={1}
-          >
-            {previewPrefix}
-            {previewFailed ? 'Failed to send' : previewText}
+      <View style={styles.divider} />
+
+      <View style={styles.conversationRow}>
+        <View style={styles.avatarContainer}>
+          {avatarUrl ? (
+            <Image
+              source={{ uri: avatarUrl }}
+              style={styles.avatar}
+              contentFit="cover"
+              transition={200}
+              alt={`${displayName} avatar`}
+            />
+          ) : (
+            <View style={styles.avatarPlaceholder}>
+              <Ionicons name="person-outline" size={21} color={colors.secondary} />
+            </View>
+          )}
+        </View>
+
+        <View style={styles.body}>
+          <View style={styles.nameAndTime}>
+            <Text
+              style={[
+                styles.participantName,
+                hasUnread && styles.participantNameUnread,
+              ]}
+              numberOfLines={1}
+            >
+              {displayName}
+            </Text>
+            {time ? (
+              <Text style={[styles.time, hasUnread && styles.timeUnread]}>
+                {time}
+              </Text>
+            ) : null}
+          </View>
+
+          <Text style={styles.participantRole} numberOfLines={1}>
+            {participantRole}
           </Text>
 
-          {isOwnLast && !previewFailed ? (
-            <Ionicons
-              name={isRead ? 'checkmark-done' : 'checkmark'}
-              size={14}
-              color={isRead ? colors.primary : colors.secondary}
-              style={styles.readIcon}
-              accessibilityLabel={isRead ? 'Read' : 'Sent'}
-            />
-          ) : null}
-
-          {hasUnread ? (
-            <View
-              style={styles.unreadBadge}
-              accessibilityLabel={`${unreadCount} unread`}
+          <View style={styles.previewRow}>
+            <Text
+              style={[
+                styles.preview,
+                hasUnread && styles.previewUnread,
+                previewFailed && styles.previewFailed,
+                !lastMessage && styles.previewEmpty,
+              ]}
+              numberOfLines={2}
             >
-              <Text style={styles.unreadBadgeText}>
-                {unreadCount > 99 ? '99+' : unreadCount}
-              </Text>
-            </View>
-          ) : null}
+              {previewFailed
+                ? 'Message failed to send'
+                : `${previewPrefix}${previewText}`}
+            </Text>
+
+            {isOwnLast && !previewFailed ? (
+              <Ionicons
+                name={isRead ? 'checkmark-done' : 'checkmark'}
+                size={15}
+                color={isRead ? colors.primary : colors.secondary}
+                style={styles.readIcon}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            ) : null}
+          </View>
         </View>
       </View>
     </Pressable>
@@ -158,40 +179,92 @@ export const ConversationRow = React.memo(function ConversationRow({
 });
 
 const styles = StyleSheet.create({
-  row: {
+  card: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+  cardUnread: {
+    borderColor: colors.outline,
+  },
+  cardPressed: {
+    backgroundColor: colors.surfaceVariant,
+  },
+
+  propertyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  propertyIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceVariant,
+  },
+  propertyCopy: { flex: 1, gap: 2 },
+  propertyEyebrow: {
+    ...theme.fonts.labelSmall,
+    color: colors.secondary,
+    letterSpacing: 1,
+  },
+  propertyTitle: {
+    ...theme.fonts.labelLarge,
+    color: colors.onBackground,
+  },
+  unreadBadge: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+  },
+  unreadBadgeText: {
+    ...typography.caption,
+    color: colors.onPrimary,
+    fontWeight: '700',
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.outlineVariant,
+    marginVertical: spacing.md,
+  },
+
+  conversationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.outlineVariant,
-    backgroundColor: colors.surface,
   },
-  rowPressed: { backgroundColor: colors.surfaceVariant },
-
   avatarContainer: {
-    width: 52,
-    height: 52,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.full,
     backgroundColor: colors.surfaceVariant,
   },
-  avatar: { width: 52, height: 52, borderRadius: radius.full },
-  avatarPlaceholder: {
-    width: 52,
-    height: 52,
+  avatar: {
+    width: 48,
+    height: 48,
     borderRadius: radius.full,
+  },
+  avatarPlaceholder: {
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: radius.full,
     backgroundColor: colors.surfaceVariant,
   },
 
   body: { flex: 1, gap: 2 },
-
-  // Top line
-  lineTop: {
+  nameAndTime: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -201,43 +274,18 @@ const styles = StyleSheet.create({
     color: colors.onBackground,
     flex: 1,
   },
-  participantNameUnread: {
-    fontWeight: '700',
-  },
+  participantNameUnread: { fontWeight: '700' },
   time: { ...typography.caption, color: colors.secondary },
   timeUnread: { color: colors.primary, fontWeight: '600' },
-
-  // Middle line
-  lineMeta: {
+  participantRole: {
+    ...typography.caption,
+    color: colors.secondary,
+  },
+  previewRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    marginTop: 2,
-  },
-  roleBadge: {
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 1,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surfaceVariant,
-  },
-  roleBadgeText: {
-    ...typography.caption,
-    color: colors.secondary,
-    fontWeight: '600',
-    fontSize: 10,
-  },
-  propertyTitle: {
-    ...typography.caption,
-    color: colors.secondary,
-    flex: 1,
-  },
-
-  // Bottom line
-  linePreview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: 2,
+    marginTop: spacing.xs,
   },
   preview: {
     ...typography.body,
@@ -253,28 +301,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   previewEmpty: {
-    color: colors.placeholder,
-    fontStyle: 'italic',
+    color: colors.primary,
   },
-  readIcon: {
-    marginLeft: 2,
-  },
-
-  unreadBadge: {
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 5,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    marginLeft: spacing.xs,
-  },
-  unreadBadgeText: {
-    ...typography.caption,
-    color: colors.onPrimary,
-    fontWeight: '700',
-    fontSize: 10,
-    lineHeight: 12,
-  },
+  readIcon: { marginLeft: 2 },
 });
