@@ -42,6 +42,13 @@ class PropertyUpdateFailure implements Exception {
   String toString() => message;
 }
 
+class PropertyListingMetrics {
+  const PropertyListingMetrics({this.saves = 0, this.conversations = 0});
+
+  final int saves;
+  final int conversations;
+}
+
 /// Sorts property images by their position.
 List<T> _sortPropertyImages<T>(
   List<T>? images,
@@ -311,6 +318,72 @@ class PropertyService {
       );
       return property;
     }).toList();
+  }
+
+  /// Retrieves available all-time save and conversation activity for the owner.
+  Future<Map<String, PropertyListingMetrics>> getMyListingMetrics() async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const PropertyQueryFailure(
+        'Please sign in again to view listing performance.',
+      );
+    }
+
+    try {
+      final conversations = await _client
+          .from('chats')
+          .select('property_id')
+          .eq('owner_id', user.id);
+      final saveNotifications = await _client
+          .from('notifications')
+          .select('data')
+          .eq('user_id', user.id)
+          .eq('type', 'favorite_added');
+
+      final metrics = <String, PropertyListingMetrics>{};
+      final conversationCounts = <String, int>{};
+      for (final row in conversations) {
+        final propertyId = row['property_id'] as String?;
+        if (propertyId != null) {
+          conversationCounts.update(
+            propertyId,
+            (count) => count + 1,
+            ifAbsent: () => 1,
+          );
+        }
+      }
+
+      final saveCounts = <String, int>{};
+      for (final row in saveNotifications) {
+        final data = row['data'];
+        if (data is Map) {
+          final propertyId = data['property_id'];
+          if (propertyId is String) {
+            saveCounts.update(
+              propertyId,
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            );
+          }
+        }
+      }
+
+      for (final propertyId in {
+        ...conversationCounts.keys,
+        ...saveCounts.keys,
+      }) {
+        metrics[propertyId] = PropertyListingMetrics(
+          saves: saveCounts[propertyId] ?? 0,
+          conversations: conversationCounts[propertyId] ?? 0,
+        );
+      }
+
+      return metrics;
+    } on PostgrestException catch (error) {
+      throw PropertyQueryFailure(
+        'Unable to load listing performance: ${error.message}',
+      );
+    }
   }
 
   /// Retrieves one property only when it belongs to the current user.

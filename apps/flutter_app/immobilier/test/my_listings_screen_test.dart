@@ -24,6 +24,12 @@ void main() {
       MaterialApp(
         home: MyListingsScreen(
           loadProperties: () async => properties,
+          loadListingMetrics: () async => {
+            'active-property': const PropertyListingMetrics(
+              saves: 3,
+              conversations: 1,
+            ),
+          },
           currentUserId: 'authenticated-user',
         ),
       ),
@@ -31,11 +37,37 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sunny apartment'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Quiet house'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Quiet house'), findsOneWidget);
-    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
     expect(find.text('Hidden'), findsOneWidget);
     expect(find.text('For sale'), findsOneWidget);
     expect(find.text('For rent'), findsOneWidget);
+    await tester.ensureVisible(find.text('Live 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 Saves'), findsOneWidget);
+    expect(find.text('1 Chat'), findsOneWidget);
+
+    await tester.tap(find.text('Live 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sunny apartment'), findsOneWidget);
+    expect(find.text('Quiet house'), findsNothing);
+
+    await tester.tap(find.text('All 2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Quiet');
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Quiet house'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Quiet house'), findsOneWidget);
+    expect(find.text('Sunny apartment'), findsNothing);
   });
 
   testWidgets('shows an empty state when the user has no listings', (
@@ -45,6 +77,7 @@ void main() {
       MaterialApp(
         home: MyListingsScreen(
           loadProperties: () async => [],
+          loadListingMetrics: () async => {},
           currentUserId: 'authenticated-user',
         ),
       ),
@@ -65,6 +98,7 @@ void main() {
       MaterialApp(
         home: MyListingsScreen(
           loadProperties: () async => throw Exception('Network unavailable'),
+          loadListingMetrics: () async => {},
           currentUserId: 'authenticated-user',
         ),
       ),
@@ -80,6 +114,30 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
+  testWidgets('keeps listings visible when performance metrics fail', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MyListingsScreen(
+          loadProperties: () async => [
+            _property(id: 'available-property', title: 'Available home'),
+          ],
+          loadListingMetrics: () async =>
+              throw const PropertyQueryFailure('Metrics unavailable'),
+          currentUserId: 'authenticated-user',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your portfolio'), findsOneWidget);
+    expect(find.text('Performance data could not be loaded.'), findsNothing);
+    expect(find.textContaining('Metrics unavailable'), findsOneWidget);
+    expect(find.text('0 Saves'), findsNothing);
+    expect(find.text('0 Chats'), findsNothing);
+  });
+
   testWidgets('requires confirmation before deleting an owned property', (
     tester,
   ) async {
@@ -90,6 +148,7 @@ void main() {
       MaterialApp(
         home: MyListingsScreen(
           loadProperties: () async => properties,
+          loadListingMetrics: () async => {},
           deleteProperty: (id) async {
             deletionCount++;
             properties.removeWhere((property) => property.id == id);
@@ -100,6 +159,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byTooltip('Listing actions'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Listing actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
@@ -114,6 +175,8 @@ void main() {
     expect(deletionCount, 0);
     expect(find.text('My property'), findsOneWidget);
 
+    await tester.ensureVisible(find.byTooltip('Listing actions'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Listing actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
@@ -137,6 +200,7 @@ void main() {
       MaterialApp(
         home: MyListingsScreen(
           loadProperties: () async => [property],
+          loadListingMetrics: () async => {},
           deleteProperty: (id) async {},
           currentUserId: 'authenticated-user',
         ),
@@ -158,6 +222,7 @@ void main() {
       MaterialApp(
         home: MyListingsScreen(
           loadProperties: () async => properties,
+          loadListingMetrics: () async => {},
           deleteProperty: (id) async {
             await deletion.future;
             properties.removeWhere((property) => property.id == id);
@@ -168,6 +233,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byTooltip('Listing actions'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Listing actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
@@ -196,6 +263,7 @@ void main() {
             loadCount++;
             return deletionAttempted ? [] : [property];
           },
+          loadListingMetrics: () async => {},
           deleteProperty: (id) async {
             deletionAttempted = true;
             throw const PropertyDeletionFailure(
@@ -209,6 +277,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byTooltip('Listing actions'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Listing actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
