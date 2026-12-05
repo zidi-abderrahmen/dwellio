@@ -529,6 +529,8 @@ Before handing over a build or demo:
 
 The project testing plan requires functional testing on **both** mobile applications. Record the React Native result and Flutter result separately in the repository-level `docs/test-report.md`.
 
+Run the React Native app's focused automated tests from this directory with `npm test`.
+
 ### Functional test coverage
 
 | ID | Feature | Expected result |

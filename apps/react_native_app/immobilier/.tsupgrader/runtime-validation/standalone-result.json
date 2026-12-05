@@ -1,0 +1,112 @@
+{
+  "planHash": "87373c9db47892a7f04ff340a0c65558e18de55bbf8aaede09b97aefbe9e7092",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-05T22:04:57.1181390Z",
+  "retryCount": 2,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 24283,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "typescript-no-emit",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 2,
+        "outputSample": "src/components/app-tabs.web.tsx(38,6): error TS2322: Type \u0027{ children: Element; style: ({ pressed }: PressableStateCallbackType) =\u003E false | { opacity: number; }; id?: string | undefined; pointerEvents?: \u0022auto\u0022 | \u0022box-none\u0022 | \u0022box-only\u0022 | \u0022none\u0022 | undefined; ... 129 more ...; href?: string | undefined; }\u0027 is not assignable to type \u0027{ ref?: Ref\u003CReactNativeElement\u003E | undefined; }\u0027.\n  Types of property \u0027ref\u0027 are incompatible.\n    Type \u0027Ref\u003C(props: Omit\u003CViewProps, \u0022ref\u0022\u003E \u0026 { ref?: Ref\u003CReactNativeElement\u003E | undefined; }) =\u003E ReactNode\u003E | undefined\u0027 is not assignable to type \u0027Ref\u003CReactNativeElement\u003E | undefined\u0027.\n      Type \u0027(instance: ((props: Omit\u003CViewProps, \u0022ref\u0022\u003E \u0026 { ref?: Ref\u003CReactNativeElement\u003E | undefined; }) =\u003E ReactNode) | null) =\u003E void | (() =\u003E VoidOrUndefinedOnly)\u0027 is not assignable to type \u0027Ref\u003CReactNativeElement\u003E | undefined\u0027.\n        Type \u0027(instance: ((props: Omit\u003CViewProps, \u0022ref\u0022\u003E \u0026 { ref?: Ref\u003CReactNativeElement\u003E | undefined; }) =\u003E ReactNode) | null) =\u003E void | (() =\u003E VoidOrUndefinedOnly)\u0027 is not assignable to type \u0027(instance: ReactNativeElement | null) =\u003E void | (() =\u003E VoidOrUndefinedOnly)\u0027.\n          Types of parameters \u0027instance\u0027 and \u0027instance\u0027 are incompatible.\n            Type \u0027ReactNativeElement | null\u0027 is not assignable to type \u0027((props: Omit\u003CViewProps, \u0022ref\u0022\u003E \u0026 { ref?: Ref\u003CReactNativeElement\u003E | undefined; }) =\u003E ReactNode) | null\u0027.\n              Type \u0027ReactNativeElement\u0027 is not assignable to type \u0027(props: Omit\u003CViewProps, \u0022ref\u0022\u003E \u0026 { ref?: Ref\u003CReactNativeElement\u003E | undefined; }) =\u003E ReactNode\u0027.\n                Type \u0027ReactNativeElement\u0027 provides no match for the signature \u0027(props: Omit\u003CViewProps, \u0022ref\u0022\u003E \u0026 { ref?: Ref\u003CReactNativeElement\u003E | undefined; }): ReactNode\u0027.\n",
+        "durationMs": 4405
+      },
+      {
+        "name": "expo-web-serves-home",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": false,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 500\n\u003Chtml\u003E\u003Chead\u003E\u003Cstyle\u003E#root,body,html{height:100%;background-color:black}body{overflow:hidden}#root{display:flex}\u003C/style\u003E\u003C/head\u003E\u003Cbody\u003E\u003Cdiv id=\u0022root\u0022\u003E\u003C/div\u003E\u003Cscript id=\u0022_expo-static-error\u0022 type=\u0022application/json\u0022\u003E{\u0022selectedLogIndex\u0022:0,\u0022isDisabled\u0022:false,\u0022logs\u0022:[{\u0022message\u0022:{\u0022content\u0022:\u0022(0 , _reactNativeWebDistIndex.codegenNativeComponent) is not a function\u0022,\u0022substitutions\u0022:[]},\u0022type\u0022:\u0022error\u0022,\u0022category\u0022:\u0022static\u0022,\u0022componentStack\u0022:[],\u0022stack\u0022:[{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022\\u003cunknown\u003E\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:163847,\u0022column\u0022:69},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022loadModuleImplementation\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:326,\u0022column\u0022:15},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022guardedLoadModule\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:222,\u0022column\u0022:13},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022metroRequire\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:125,\u0022column\u0022:74},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022\\u003cunknown\u003E\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:163665,\u0022column\u0022:43},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022loadModuleImplementation\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:326,\u0022column\u0022:15},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022guardedLoadModule\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:222,\u0022column\u0022:13},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\u0022,\u0022methodName\u0022:\u0022metroRequire\u0022,\u0022arguments\u0022:[],\u0022lineNumber\u0022:125,\u0022column\u0022:74},{\u0022file\u0022:\u0022https://localhost:8081/node_modules/expo/node_modules/@expo/cli/node_modules/@expo/router-server/node/render.js.bundle?platform=web\u0026dev=true\u0026hot=false\u0026transform.engine=hermes\u0026transform.asyncRoutes=true\u0026transform.routerRoot=src%2Fapp\u0026resolver.environment=node\u0026transform.environment=node\u0026unstable_transformProfile=hermes-stable\n\u2026[truncated]",
+        "durationMs": 26912
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\n\u003E immobilier@1.0.0 test\n\u003E vitest run\n\n\n RUN  v5.1.2 /home/abdo/Documents/DSI-3.2/Atelier Framework Cross-Platform/Mini Project/immobilier-services/apps/react_native_app/immobilier\n\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Start at  23:04:56\n   Duration  350ms (transform 61%, import 20%, tests 10%, worker 8%)\n\n",
+        "durationMs": 980,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 3,
+          "testsPassed": 3,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "/home/abdo/.nvm/versions/node/v24.15.0/bin/npm",
+        "args": [
+          "ci",
+          "--legacy-peer-deps"
+        ],
+        "cwd": "/home/abdo/Documents/DSI-3.2/Atelier Framework Cross-Platform/Mini Project/immobilier-services/apps/react_native_app/immobilier",
+        "env": {},
+        "prependPath": [],
+        "platform": "linux"
+      },
+      {
+        "source": "typescript-no-emit",
+        "resolvedExecutable": "/home/abdo/.nvm/versions/node/v24.15.0/bin/npx",
+        "args": [
+          "tsc",
+          "--noEmit"
+        ],
+        "cwd": "/home/abdo/Documents/DSI-3.2/Atelier Framework Cross-Platform/Mini Project/immobilier-services/apps/react_native_app/immobilier",
+        "env": {},
+        "prependPath": [],
+        "platform": "linux"
+      },
+      {
+        "source": "expo-web-serves-home",
+        "resolvedExecutable": "/home/abdo/.nvm/versions/node/v24.15.0/bin/npm",
+        "args": [
+          "run",
+          "web",
+          "--",
+          "--port",
+          "8082"
+        ],
+        "cwd": "/home/abdo/Documents/DSI-3.2/Atelier Framework Cross-Platform/Mini Project/immobilier-services/apps/react_native_app/immobilier",
+        "env": {},
+        "prependPath": [],
+        "platform": "linux"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "/home/abdo/.nvm/versions/node/v24.15.0/bin/npm",
+        "args": [
+          "test"
+        ],
+        "cwd": "/home/abdo/Documents/DSI-3.2/Atelier Framework Cross-Platform/Mini Project/immobilier-services/apps/react_native_app/immobilier",
+        "env": {},
+        "prependPath": [],
+        "platform": "linux"
+      }
+    ]
+  }
+}

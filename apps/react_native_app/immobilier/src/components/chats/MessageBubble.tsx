@@ -71,7 +71,11 @@ export const MessageBubble = React.memo(function MessageBubble({
       </View>
 
       {sending ? (
-        <View style={styles.sendingDot}>
+        <View
+          style={styles.sendingDot}
+          accessibilityLabel="Sending"
+          accessibilityRole="image"
+        >
           <Ionicons
             name="time-outline"
             size={14}
@@ -92,7 +96,7 @@ function StatusIcon({
 }) {
   if (status === 'failed') {
     return (
-      <Text style={styles.failedLabel}>Failed · tap to retry</Text>
+      <Text style={styles.failedLabel}>Tap to retry</Text>
     );
   }
 
@@ -102,6 +106,8 @@ function StatusIcon({
       size={14}
       color={colors.onPrimary}
       style={{ opacity: 0.85 }}
+      accessibilityLabel={isRead ? 'Read' : 'Sent'}
+      accessibilityRole="image"
     />
   );
 }
@@ -110,16 +116,16 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    marginVertical: 2,
-    paddingHorizontal: spacing.md,
+    marginVertical: spacing.xs,
+    paddingHorizontal: spacing.lg,
   },
   rowOwn: { justifyContent: 'flex-end' },
   rowOther: { justifyContent: 'flex-start' },
 
   bubble: {
-    maxWidth: '80%',
+    maxWidth: '84%',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     borderRadius: radius.lg,
   },
   bubbleOwn: {
@@ -127,7 +133,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: radius.sm,
   },
   bubbleOther: {
-    backgroundColor: colors.surfaceVariant,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.outlineVariant,
     borderBottomLeftRadius: radius.sm,
   },
   bubbleFailed: {
@@ -154,8 +162,8 @@ const styles = StyleSheet.create({
   failedLabel: {
     ...typography.caption,
     color: colors.onPrimary,
-    opacity: 0.9,
-    fontSize: 10,
+    opacity: 0.95,
+    fontSize: 11,
   },
 
   retryIcon: {

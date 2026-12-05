@@ -25,14 +25,43 @@ function NotificationListItemBase({
   const iconName = iconForType(notification.type);
   const time = formatRelativeTime(notification.created_at);
   const navigable = getNotificationRoute(notification) !== null;
+  const category =
+    notification.type === 'new_message'
+      ? 'MESSAGE'
+      : notification.type === 'favorite_added'
+        ? 'PROPERTY'
+        : 'UPDATE';
+  const iconColor =
+    notification.type === 'favorite_added'
+      ? colors.success
+      : notification.type === 'new_message'
+        ? colors.primary
+        : colors.secondary;
+  const propertyTitle = notification.data.property_title?.trim();
+  const disabled = !navigable && notification.is_read;
 
   return (
     <Pressable
       onPress={() => onPress(notification)}
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={`${isUnread ? 'Unread. ' : ''}${notification.title}`}
+      accessibilityState={{ disabled }}
+      accessibilityLabel={[
+        isUnread ? 'Unread' : 'Read',
+        category.toLowerCase(),
+        notification.title,
+        propertyTitle,
+        notification.body,
+        time,
+      ]
+        .filter(Boolean)
+        .join('. ')}
       accessibilityHint={
-        notification.body ?? (navigable ? 'Opens the related screen' : undefined)
+        navigable
+          ? 'Opens the related conversation or property'
+          : isUnread
+            ? 'Marks this notification as read'
+            : undefined
       }
       style={({ pressed }) => [
         styles.card,
@@ -40,41 +69,65 @@ function NotificationListItemBase({
         pressed && styles.cardPressed,
       ]}
     >
-      {isUnread ? <View style={styles.accentBar} /> : null}
-
-      <View style={styles.iconWrap}>
-        <Ionicons
-          name={iconName}
-          size={20}
-          color={isUnread ? colors.primary : colors.secondary}
-        />
-        {isUnread ? <View style={styles.iconBadge} /> : null}
+      <View style={styles.leading}>
+        <View
+          style={[
+            styles.iconWrap,
+            notification.type === 'favorite_added' && styles.propertyIconWrap,
+          ]}
+        >
+          <Ionicons name={iconName} size={21} color={iconColor} />
+        </View>
       </View>
 
       <View style={styles.content}>
-        <View style={styles.titleRow}>
-          <Text
-            style={[styles.title, isUnread && styles.titleUnread]}
-            numberOfLines={1}
-          >
-            {notification.title}
+        <View style={styles.metaRow}>
+          <Text style={[styles.category, isUnread && styles.categoryUnread]}>
+            {category}
           </Text>
           {time ? <Text style={styles.time}>{time}</Text> : null}
         </View>
 
+        <Text
+          style={[styles.title, isUnread && styles.titleUnread]}
+          numberOfLines={2}
+        >
+          {notification.title}
+        </Text>
+
+        {propertyTitle ? (
+          <View style={styles.propertyContext}>
+            <Ionicons
+              name="home-outline"
+              size={13}
+              color={colors.secondary}
+              accessible={false}
+            />
+            <Text style={styles.propertyTitle} numberOfLines={1}>
+              {propertyTitle}
+            </Text>
+          </View>
+        ) : null}
+
         {notification.body ? (
-          <Text
-            style={[styles.message, isUnread && styles.messageUnread]}
-            numberOfLines={2}
-          >
+          <Text style={styles.message} numberOfLines={2}>
             {notification.body}
           </Text>
         ) : null}
       </View>
 
-      {navigable ? (
-        <Ionicons name="chevron-forward" size={16} color={colors.secondary} />
-      ) : null}
+      <View style={styles.trailing}>
+        {isUnread ? (
+          <View style={styles.unreadDot} accessible={false} />
+        ) : navigable ? (
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={colors.secondary}
+            accessible={false}
+          />
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -84,77 +137,95 @@ export const NotificationListItem = memo(NotificationListItemBase);
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingLeft: spacing.md + 4, // room for the accent bar
-    paddingRight: spacing.md,
+    minHeight: 92,
+    padding: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.outlineVariant,
-    overflow: 'hidden',
   },
   cardUnread: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceVariant,
+    borderColor: colors.outline,
   },
   cardPressed: {
-    opacity: 0.85,
+    opacity: 0.78,
   },
-  accentBar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 3,
-    backgroundColor: colors.primary,
-  },
+  leading: { paddingTop: 2 },
   iconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 46,
+    height: 46,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.outlineVariant,
+    backgroundColor: colors.background,
   },
-  iconBadge: {
-    position: 'absolute',
-    top: -1,
-    right: -1,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-    borderWidth: 2,
-    borderColor: colors.surface,
+  propertyIconWrap: {
+    backgroundColor: '#E8F2ED',
   },
   content: {
     flex: 1,
-    gap: 2,
+    gap: spacing.xs,
   },
-  titleRow: {
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    justifyContent: 'space-between',
+    gap: spacing.md,
   },
   title: {
-    flex: 1,
-    ...theme.fonts.labelLarge,
+    ...typography.body,
     color: colors.onBackground,
+    fontSize: 15,
+    lineHeight: 21,
   },
   titleUnread: {
     fontWeight: '700',
   },
+  category: {
+    ...typography.caption,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: colors.secondary,
+  },
+  categoryUnread: {
+    color: colors.primary,
+  },
   time: {
     ...typography.caption,
+    color: colors.secondary,
+    fontSize: 11,
+  },
+  propertyContext: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  propertyTitle: {
+    ...typography.caption,
+    flex: 1,
     color: colors.secondary,
   },
   message: {
     ...typography.body,
     fontSize: 13,
     color: colors.secondary,
+    lineHeight: 18,
   },
-  messageUnread: {
-    color: colors.onSurfaceVariant,
+  trailing: {
+    minWidth: 18,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 2,
+  },
+  unreadDot: {
+    width: 9,
+    height: 9,
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
   },
 });

@@ -17,6 +17,22 @@ import { theme, spacing, radius, typography } from '../../theme';
 
 const colors = theme.colors;
 
+function NotificationsStateHeader({ onBack }: { onBack: () => void }) {
+  return (
+    <View style={styles.stateHeader}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back to property discovery"
+        onPress={onBack}
+        style={styles.stateBackButton}
+      >
+        <Ionicons name="arrow-back" size={22} color={colors.onSurface} />
+      </Pressable>
+      <Text style={styles.stateHeaderTitle}>Notifications</Text>
+    </View>
+  );
+}
+
 function useSkeletonPulse() {
   const value = useRef(new Animated.Value(0.5)).current;
 
@@ -34,23 +50,38 @@ function useSkeletonPulse() {
   return value;
 }
 
-export function NotificationsSkeleton() {
+export function NotificationsSkeleton({
+  onBack,
+}: {
+  onBack: () => void;
+}) {
   const opacity = useSkeletonPulse();
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <StatusBar style="dark" />
+      <NotificationsStateHeader onBack={onBack} />
       <View style={styles.skeletonHeader}>
-        <Animated.View style={[styles.skeletonBlock, { width: 180, height: 24, opacity }]} />
         <Animated.View
-          style={[styles.skeletonBlock, { width: 80, height: 14, marginTop: 8, opacity }]}
+          style={[styles.skeletonBlock, { width: 210, height: 14, opacity }]}
         />
+        <View style={styles.skeletonFilters}>
+          {[68, 72, 82, 70].map((width, index) => (
+            <Animated.View
+              key={`${width}-${index}`}
+              style={[styles.skeletonChip, { width, opacity }]}
+            />
+          ))}
+        </View>
       </View>
       <View style={styles.skeletonList}>
         {[0, 1, 2, 3, 4].map((i) => (
           <View key={i} style={styles.skeletonCard}>
             <Animated.View
-              style={[styles.skeletonBlock, { width: 40, height: 40, borderRadius: 20, opacity }]}
+              style={[
+                styles.skeletonBlock,
+                { width: 46, height: 46, borderRadius: radius.md, opacity },
+              ]}
             />
             <View style={styles.skeletonText}>
               <Animated.View style={[styles.skeletonBlock, { width: '60%', height: 14, opacity }]} />
@@ -65,15 +96,18 @@ export function NotificationsSkeleton() {
 }
 
 export function NotificationsEmptyState({
+  onBack,
   onRefresh,
   refreshing,
 }: {
+  onBack: () => void;
   onRefresh: () => void;
   refreshing: boolean;
 }) {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <StatusBar style="dark" />
+      <NotificationsStateHeader onBack={onBack} />
       <ScrollView
         contentContainerStyle={styles.stateContent}
         refreshControl={
@@ -86,14 +120,15 @@ export function NotificationsEmptyState({
         }
       >
         <View style={styles.iconHalo}>
-          <Ionicons name="notifications-outline" size={36} color={colors.primary} />
+          <Ionicons name="home-outline" size={34} color={colors.primary} />
         </View>
-        <Text style={styles.stateTitle}>You're all caught up</Text>
+        <Text style={styles.stateTitle}>No updates yet</Text>
         <Text style={styles.stateSubtitle}>
-          New messages, favorites, and account updates will appear here.
+          Replies, property activity, and important updates will appear here.
         </Text>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Refresh notifications"
           onPress={onRefresh}
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
         >
@@ -107,21 +142,24 @@ export function NotificationsEmptyState({
 
 export function NotificationsErrorState({
   message,
+  onBack,
   onRetry,
   retrying,
 }: {
   message: string;
+  onBack: () => void;
   onRetry: () => void;
   retrying: boolean;
 }) {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <StatusBar style="dark" />
+      <NotificationsStateHeader onBack={onBack} />
       <View style={styles.stateContent}>
         <View style={[styles.iconHalo, styles.iconHaloError]}>
           <Ionicons name="alert-circle-outline" size={36} color={colors.error} />
         </View>
-        <Text style={styles.stateTitle}>Couldn't load notifications</Text>
+        <Text style={styles.stateTitle}>We couldn't load your updates</Text>
         <Text style={styles.stateSubtitle}>{message}</Text>
         <Pressable
           accessibilityRole="button"
@@ -155,6 +193,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: spacing.xl,
     gap: spacing.md,
+  },
+  stateHeader: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  stateBackButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+  },
+  stateHeaderTitle: {
+    ...theme.fonts.titleLarge,
+    color: colors.onBackground,
   },
   iconHalo: {
     width: 72,
@@ -221,6 +279,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
+    gap: spacing.xs,
+  },
+  skeletonFilters: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  skeletonChip: {
+    height: 40,
+    borderRadius: radius.full,
+    backgroundColor: colors.outlineVariant,
   },
   skeletonList: {
     paddingHorizontal: spacing.lg,
@@ -228,11 +297,11 @@ const styles = StyleSheet.create({
   },
   skeletonCard: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
     padding: spacing.md,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.outlineVariant,
   },
