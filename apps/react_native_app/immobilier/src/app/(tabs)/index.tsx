@@ -43,7 +43,16 @@ import type {
 } from '../../types/property';
 import type { PropertyFilters } from '../../types/propertyFilters';
 
-const colors = theme.colors;
+const colors = {
+  ...theme.colors,
+  primary: '#145C50',
+  background: '#F7F6F2',
+  surfaceVariant: '#F0F1EC',
+  onBackground: '#182320',
+  secondary: '#68736F',
+  outline: '#E2E7E3',
+  outlineVariant: '#E9ECE9',
+};
 
 type MappableProperty = PropertySearchResult & {
   latitude: number;
@@ -302,6 +311,11 @@ export default function HomeScreen() {
     filters.propertyType,
     filters.listingType,
   ].filter((value) => value !== undefined && value !== '').length;
+  const advancedFilterCount = [
+    filters.minPrice,
+    filters.maxPrice,
+    filters.propertyType,
+  ].filter((value) => value !== undefined).length;
 
   // -----------------------------------------------
   // Favorites
@@ -336,25 +350,65 @@ export default function HomeScreen() {
   // Property card
   // -----------------------------------------------
 
-  const renderProperty = useCallback(
-    ({ item }: ListRenderItemInfo<PropertySearchResult>) => {
-      return (
-        <DiscoveryPropertyCard
-          property={item}
-          favorite={favoriteIds.has(item.id)}
-          onFavoritePress={() => {
-            void handleFavoritePress(item.id);
-          }}
-          onPress={() => {
-            router.push({
-              pathname: '/property/[id]' as never,
-              params: { id: item.id },
-            });
-          }}
-        />
-      );
+  const openProperty = useCallback(
+    (propertyId: string) => {
+      router.push({
+        pathname: '/property/[id]' as never,
+        params: { id: propertyId },
+      });
     },
-    [favoriteIds, handleFavoritePress, router],
+    [router],
+  );
+
+  const renderDiscoveryCard = useCallback(
+    (property: PropertySearchResult, horizontal = false) => (
+      <DiscoveryPropertyCard
+        key={property.id}
+        property={property}
+        favorite={favoriteIds.has(property.id)}
+        horizontal={horizontal}
+        onFavoritePress={() => {
+          void handleFavoritePress(property.id);
+        }}
+        onPress={() => openProperty(property.id)}
+      />
+    ),
+    [favoriteIds, handleFavoritePress, openProperty],
+  );
+
+  const renderProperty = useCallback(
+    ({ item }: ListRenderItemInfo<PropertySearchResult>) =>
+      renderDiscoveryCard(item),
+    [renderDiscoveryCard],
+  );
+
+  const savedReferenceProperty = useMemo(
+    () => properties.find((property) => favoriteIds.has(property.id)) ?? null,
+    [favoriteIds, properties],
+  );
+  const recommendedProperties = useMemo(
+    () =>
+      savedReferenceProperty
+        ? properties
+            .filter(
+              (property) =>
+                property.id !== savedReferenceProperty.id &&
+                !favoriteIds.has(property.id) &&
+                (property.city === savedReferenceProperty.city ||
+                  property.property_type ===
+                    savedReferenceProperty.property_type),
+            )
+            .slice(0, 4)
+        : [],
+    [favoriteIds, properties, savedReferenceProperty],
+  );
+  const recommendedPropertyIds = useMemo(
+    () => new Set(recommendedProperties.map((property) => property.id)),
+    [recommendedProperties],
+  );
+  const feedProperties = useMemo(
+    () => properties.filter((property) => !recommendedPropertyIds.has(property.id)),
+    [properties, recommendedPropertyIds],
   );
 
   // -----------------------------------------------
@@ -363,10 +417,27 @@ export default function HomeScreen() {
 
   const listEmptyContent = loading ? (
     <View style={styles.listStateContainer}>
-      <ActivityIndicator size="large" color={colors.primary} />
-      <Text style={styles.listStateTitle}>Finding properties</Text>
+      <View style={styles.skeletonCard}>
+        <View style={styles.skeletonImage} />
+        <View style={styles.skeletonContent}>
+          <View style={[styles.skeletonLine, styles.skeletonPrice]} />
+          <View style={[styles.skeletonLine, styles.skeletonTitle]} />
+          <View style={[styles.skeletonLine, styles.skeletonFacts]} />
+          <View style={[styles.skeletonLine, styles.skeletonLocation]} />
+        </View>
+      </View>
+      <View style={styles.skeletonCard}>
+        <View style={styles.skeletonImage} />
+        <View style={styles.skeletonContent}>
+          <View style={[styles.skeletonLine, styles.skeletonPrice]} />
+          <View style={[styles.skeletonLine, styles.skeletonTitle]} />
+          <View style={[styles.skeletonLine, styles.skeletonFacts]} />
+          <View style={[styles.skeletonLine, styles.skeletonLocation]} />
+        </View>
+      </View>
+      <Text style={styles.listStateTitle}>Finding homes for you</Text>
       <Text style={styles.listStateText}>
-        Please wait while we discover available properties for you.
+        Your search results are on their way.
       </Text>
     </View>
   ) : loadError ? (
@@ -374,8 +445,11 @@ export default function HomeScreen() {
       <View style={styles.stateIcon}>
         <Ionicons name="cloud-offline-outline" size={30} color={colors.error} />
       </View>
-      <Text style={styles.listStateTitle}>Something went wrong</Text>
-      <Text style={styles.listStateText}>{loadError}</Text>
+      <Text style={styles.listStateTitle}>We couldn’t load these homes</Text>
+      <Text style={styles.listStateText}>
+        {loadError} Your search is still here, so you can retry without starting
+        over.
+      </Text>
 
       <Pressable
         accessibilityRole="button"
@@ -400,32 +474,35 @@ export default function HomeScreen() {
           color={colors.secondary}
         />
       </View>
-      <Text style={styles.listStateTitle}>No properties found</Text>
+      <Text style={styles.listStateTitle}>
+        {activeFilterCount > 0 || searchText.trim()
+          ? 'No homes match this search'
+          : 'No homes available just yet'}
+      </Text>
       <Text style={styles.listStateText}>
-        Try changing your search or removing some filters.
+        {activeFilterCount > 0 || searchText.trim()
+          ? 'Try another city, widen your price range, or clear a filter.'
+          : 'Pull down to refresh and check for new listings.'}
       </Text>
 
-      {activeFilterCount > 0 && (
+      {activeFilterCount > 0 || searchText.trim() ? (
         <Pressable
           accessibilityRole="button"
           onPress={handleResetFilters}
           style={styles.retryButton}
         >
-          <Text style={styles.retryButtonText}>Clear filters</Text>
+          <Text style={styles.retryButtonText}>Clear search</Text>
         </Pressable>
-      )}
+      ) : null}
     </View>
   );
-
-  const featuredProperty = properties[0];
-  const feedProperties = properties.slice(1);
 
   const listHeaderContent = (
     <View>
       {properties.length > 0 && (loading || loadError) ? (
         <View style={styles.listFeedback}>
           {loadError && properties.length > 0 ? (
-            <View style={styles.mapNotice} accessibilityRole="alert">
+            <View style={styles.listErrorBanner} accessibilityRole="alert">
               <Text style={styles.mapNoticeText}>
                 Showing the latest results. Refresh failed.
               </Text>
@@ -444,7 +521,7 @@ export default function HomeScreen() {
           ) : loading ? (
             <>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.listStateText}>Updating properties…</Text>
+              <Text style={styles.listStateText}>Updating homes...</Text>
             </>
           ) : (
             <>
@@ -465,45 +542,21 @@ export default function HomeScreen() {
           )}
         </View>
       ) : null}
-
-      {featuredProperty ? (
-        <View style={styles.featuredSection}>
-          <View style={styles.featuredHeading}>
-            <View style={styles.featuredHeadingText}>
-              <Text style={styles.featuredEyebrow}>
-                {searchText || activeFilterCount > 0
-                  ? 'MATCHES FOR YOUR SEARCH'
-                  : 'LATEST LISTINGS'}
-              </Text>
-              <Text style={styles.featuredTitle}>
-                {searchText || activeFilterCount > 0
-                  ? 'A place to start'
-                  : 'Fresh places to explore'}
-              </Text>
-              <Text style={styles.featuredSubtitle}>
-                {searchText || activeFilterCount > 0
-                  ? 'Properties matching your selected criteria'
-                  : 'Browse the newest available homes'}
-              </Text>
-            </View>
-          </View>
-          <DiscoveryPropertyCard
-            property={featuredProperty}
-            featured
-            favorite={favoriteIds.has(featuredProperty.id)}
-            onFavoritePress={() => {
-              void handleFavoritePress(featuredProperty.id);
-            }}
-            onPress={() => {
-              router.push({
-                pathname: '/property/[id]' as never,
-                params: { id: featuredProperty.id },
-              });
-            }}
-          />
-          {feedProperties.length > 0 ? (
-            <Text style={styles.moreHomesTitle}>More homes to explore</Text>
-          ) : null}
+      {savedReferenceProperty && recommendedProperties.length > 0 ? (
+        <View style={styles.recommendationSection}>
+          <Text style={styles.recommendationEyebrow}>BASED ON YOUR SAVES</Text>
+          <Text style={styles.recommendationTitle}>
+            Similar to your saved {propertyTypeLabels[savedReferenceProperty.property_type].toLowerCase()}
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.recommendationRail}
+          >
+            {recommendedProperties.map((property) =>
+              renderDiscoveryCard(property, true),
+            )}
+          </ScrollView>
         </View>
       ) : null}
     </View>
@@ -548,9 +601,9 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      <Text style={styles.headerTitle}>Find a place to call home</Text>
+      <Text style={styles.headerTitle}>Find your next move</Text>
       <Text style={styles.headerSubtitle}>
-        Search homes that fit the way you want to live.
+        Find a home to buy or rent, at your pace.
       </Text>
 
       <View
@@ -589,7 +642,7 @@ export default function HomeScreen() {
         <TextInput
           accessibilityLabel="Search properties by city"
           accessibilityHint="Search available properties by city"
-          placeholder="City or area"
+          placeholder="Enter a city"
           placeholderTextColor={colors.secondary}
           returnKeyType="search"
           underlineColorAndroid="transparent"
@@ -617,24 +670,24 @@ export default function HomeScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
-            activeFilterCount > 0
-              ? `Open filters, ${activeFilterCount} active`
+            advancedFilterCount > 0
+              ? `Open filters, ${advancedFilterCount} active`
               : 'Open property filters'
           }
           onPress={() => setFilterSheetVisible(true)}
           style={[
             styles.filterButton,
-            activeFilterCount > 0 && styles.activeFilterButton,
+            advancedFilterCount > 0 && styles.activeFilterButton,
           ]}
         >
           <Ionicons
             name="options-outline"
             size={21}
-            color={activeFilterCount > 0 ? colors.onPrimary : colors.primary}
+            color={advancedFilterCount > 0 ? colors.onPrimary : colors.primary}
           />
-          {activeFilterCount > 0 ? (
+          {advancedFilterCount > 0 ? (
             <View style={styles.filterCountBadge}>
-              <Text style={styles.filterCountText}>{activeFilterCount}</Text>
+              <Text style={styles.filterCountText}>{advancedFilterCount}</Text>
             </View>
           ) : null}
         </Pressable>
@@ -672,7 +725,7 @@ export default function HomeScreen() {
         <QuickFilterChip
           icon="options-outline"
           label="More filters"
-          selected={activeFilterCount > 0}
+          selected={advancedFilterCount > 0}
           onPress={() => setFilterSheetVisible(true)}
         />
       </ScrollView>
@@ -680,7 +733,7 @@ export default function HomeScreen() {
       <View style={styles.resultsHeader}>
         <View style={styles.resultsTitleContainer}>
           <Text style={styles.sectionEyebrow}>
-            {activeFilterCount > 0 ? 'MATCHED TO YOUR SEARCH' : 'DISCOVER'}
+              {activeFilterCount > 0 ? 'YOUR SEARCH' : 'EXPLORE'}
           </Text>
           <Text style={styles.sectionTitle}>
             {searchText
@@ -693,7 +746,7 @@ export default function HomeScreen() {
           </Text>
           <Text style={styles.sectionSubtitle}>
             {loading
-              ? 'Finding available homes…'
+              ? 'Finding available homes...'
               : `${properties.length} ${properties.length === 1 ? 'home' : 'homes'} to explore`}
           </Text>
         </View>
@@ -844,7 +897,7 @@ export default function HomeScreen() {
         </View>
       ) : (
         <FlatList
-          data={feedProperties}
+          data={properties}
           keyExtractor={(item) => item.id}
           renderItem={renderProperty}
           extraData={favoriteIds}
@@ -902,8 +955,8 @@ const styles = StyleSheet.create({
 
   discoveryHeader: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -922,10 +975,10 @@ const styles = StyleSheet.create({
   },
 
   headerTitle: {
-    ...theme.fonts.headlineMedium,
+    ...theme.fonts.titleLarge,
     color: colors.onBackground,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 25,
+    lineHeight: 31,
     paddingHorizontal: spacing.lg,
   },
 
@@ -933,8 +986,8 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.secondary,
     paddingHorizontal: spacing.lg,
-    marginTop: spacing.xs,
-    marginBottom: spacing.md,
+    marginTop: 2,
+    marginBottom: spacing.xs,
   },
 
   bellButton: {
@@ -974,9 +1027,9 @@ const styles = StyleSheet.create({
 
   // Search
   searchContainer: {
-    minHeight: 56,
+    minHeight: 54,
     marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -985,12 +1038,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.outline,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
+    shadowColor: '#182320',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
   },
 
   searchInput: {
     flex: 1,
-    minHeight: 52,
+    minHeight: 50,
     ...typography.body,
     fontSize: 16,
     color: colors.onBackground,
@@ -1034,14 +1092,14 @@ const styles = StyleSheet.create({
   sectionEyebrow: {
     ...theme.fonts.labelSmall,
     color: colors.primary,
-    letterSpacing: 1.5,
+    letterSpacing: 1.1,
     marginBottom: spacing.xs,
   },
 
   sectionTitle: {
-    ...theme.fonts.titleLarge,
+    ...theme.fonts.titleMedium,
     color: colors.onBackground,
-    marginBottom: spacing.xs,
+    marginBottom: 2,
   },
 
   sectionSubtitle: {
@@ -1049,10 +1107,32 @@ const styles = StyleSheet.create({
     color: colors.secondary,
   },
 
+  recommendationSection: {
+    marginBottom: spacing.lg,
+    paddingTop: spacing.xs,
+  },
+
+  recommendationEyebrow: {
+    ...theme.fonts.labelSmall,
+    color: colors.primary,
+    letterSpacing: 1.1,
+  },
+
+  recommendationTitle: {
+    ...theme.fonts.titleMedium,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
+    color: colors.onBackground,
+  },
+
+  recommendationRail: {
+    paddingRight: spacing.lg,
+  },
+
   intentSelector: {
-    minHeight: 48,
+    minHeight: 44,
     marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
@@ -1063,7 +1143,7 @@ const styles = StyleSheet.create({
 
   intentOption: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
@@ -1088,10 +1168,10 @@ const styles = StyleSheet.create({
   },
 
   quickFiltersScroll: {
-    height: 52,
+    height: 44,
     flexGrow: 0,
     flexShrink: 0,
-    marginBottom: spacing.md,
+    marginBottom: spacing.xs,
   },
 
   quickFilters: {
@@ -1101,7 +1181,7 @@ const styles = StyleSheet.create({
   },
 
   quickFilterChip: {
-    minHeight: 40,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1128,13 +1208,13 @@ const styles = StyleSheet.create({
   },
 
   resultsHeader: {
-    minHeight: 74,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingBottom: spacing.xs,
   },
 
   resultsTitleContainer: {
@@ -1158,41 +1238,6 @@ const styles = StyleSheet.create({
   mapToggleText: {
     ...theme.fonts.labelMedium,
     color: colors.primary,
-  },
-
-  featuredSection: {
-    paddingBottom: spacing.md,
-  },
-
-  featuredHeading: {
-    marginBottom: spacing.md,
-  },
-
-  featuredHeadingText: {
-    gap: spacing.xs,
-  },
-
-  featuredEyebrow: {
-    ...theme.fonts.labelSmall,
-    color: colors.primary,
-    letterSpacing: 1.2,
-  },
-
-  featuredTitle: {
-    ...theme.fonts.titleLarge,
-    color: colors.onBackground,
-  },
-
-  featuredSubtitle: {
-    ...typography.body,
-    color: colors.secondary,
-  },
-
-  moreHomesTitle: {
-    ...theme.fonts.titleLarge,
-    color: colors.onBackground,
-    marginTop: spacing.xl,
-    marginBottom: spacing.md,
   },
 
   mapArea: {
@@ -1329,8 +1374,56 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.xxl * 2,
+    paddingVertical: spacing.xl,
     gap: spacing.md,
+  },
+
+  skeletonCard: {
+    width: '100%',
+    minHeight: 148,
+    padding: spacing.sm,
+    flexDirection: 'row',
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+
+  skeletonImage: {
+    width: 112,
+    height: 132,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceVariant,
+  },
+
+  skeletonContent: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+
+  skeletonLine: {
+    height: 10,
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
+
+  skeletonPrice: {
+    width: '60%',
+    height: 18,
+  },
+
+  skeletonTitle: {
+    width: '92%',
+  },
+
+  skeletonFacts: {
+    width: '76%',
+  },
+
+  skeletonLocation: {
+    width: '50%',
   },
 
   stateIcon: {
@@ -1364,6 +1457,19 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
+  },
+
+  listErrorBanner: {
+    minHeight: 44,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: '#FFF3EF',
   },
 
   errorText: {
@@ -1477,7 +1583,7 @@ function QuickFilterChip({
 type DiscoveryPropertyCardProps = {
   property: PropertySearchResult;
   favorite: boolean;
-  featured?: boolean;
+  horizontal?: boolean;
   onFavoritePress: () => void;
   onPress: () => void;
 };
@@ -1485,7 +1591,7 @@ type DiscoveryPropertyCardProps = {
 function DiscoveryPropertyCard({
   property,
   favorite,
-  featured = false,
+  horizontal = false,
   onFavoritePress,
   onPress,
 }: DiscoveryPropertyCardProps) {
@@ -1504,19 +1610,14 @@ function DiscoveryPropertyCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View ${property.title}, ${formatPrice(property.price)}, ${property.city}`}
+      accessibilityLabel={`View ${property.title}, ${formatPrice(property.price)}, ${property.listing_type === 'sale' ? 'for sale' : 'for rent'}, ${property.city}`}
       onPress={onPress}
       style={[
         discoveryCardStyles.card,
-        featured && discoveryCardStyles.featuredCard,
+        horizontal && discoveryCardStyles.horizontalCard,
       ]}
     >
-      <View
-        style={[
-          discoveryCardStyles.imageContainer,
-          featured && discoveryCardStyles.featuredImageContainer,
-        ]}
-      >
+      <View style={discoveryCardStyles.imageContainer}>
         {imageUrl && !imageFailed ? (
           <Image
             source={{ uri: imageUrl }}
@@ -1539,13 +1640,11 @@ function DiscoveryPropertyCard({
           </View>
         )}
 
-        {featured ? (
-          <View style={discoveryCardStyles.featuredBadge}>
-            <Text style={discoveryCardStyles.featuredBadgeText}>
-              Latest match
-            </Text>
-          </View>
-        ) : null}
+        <View style={discoveryCardStyles.listingTypeBadge}>
+          <Text style={discoveryCardStyles.listingTypeBadgeText}>
+            {property.listing_type === 'sale' ? 'FOR SALE' : 'FOR RENT'}
+          </Text>
+        </View>
 
         <Pressable
           accessibilityRole="button"
@@ -1578,7 +1677,7 @@ function DiscoveryPropertyCard({
           ) : null}
         </View>
 
-        <Text numberOfLines={1} style={discoveryCardStyles.title}>
+        <Text numberOfLines={2} style={discoveryCardStyles.title}>
           {property.title}
         </Text>
 
@@ -1612,23 +1711,29 @@ function DiscoveryPropertyCard({
 const discoveryCardStyles = StyleSheet.create({
   card: {
     width: '100%',
-    marginBottom: spacing.lg,
+    minHeight: 148,
+    marginBottom: spacing.md,
+    padding: spacing.sm,
+    flexDirection: 'row',
+    gap: spacing.md,
     overflow: 'hidden',
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.outlineVariant,
     backgroundColor: colors.surface,
   },
-  featuredCard: {
-    borderColor: colors.outline,
+  horizontalCard: {
+    width: 294,
+    marginBottom: 0,
   },
   imageContainer: {
-    height: 204,
+    width: 112,
+    height: 132,
+    flexShrink: 0,
     position: 'relative',
+    overflow: 'hidden',
+    borderRadius: radius.md,
     backgroundColor: colors.surfaceVariant,
-  },
-  featuredImageContainer: {
-    height: 228,
   },
   image: {
     width: '100%',
@@ -1645,23 +1750,24 @@ const discoveryCardStyles = StyleSheet.create({
     ...typography.caption,
     color: colors.secondary,
   },
-  featuredBadge: {
+  listingTypeBadge: {
     position: 'absolute',
-    top: spacing.md,
-    left: spacing.md,
-    paddingHorizontal: spacing.md,
+    left: spacing.xs,
+    bottom: spacing.xs,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     borderRadius: radius.full,
     backgroundColor: colors.surface,
   },
-  featuredBadgeText: {
-    ...theme.fonts.labelMedium,
+  listingTypeBadgeText: {
+    ...theme.fonts.labelSmall,
     color: colors.primary,
+    letterSpacing: 0.4,
   },
   favoriteButton: {
     position: 'absolute',
-    top: spacing.sm,
-    right: spacing.sm,
+    top: spacing.xs,
+    right: spacing.xs,
     width: 44,
     height: 44,
     alignItems: 'center',
@@ -1670,8 +1776,10 @@ const discoveryCardStyles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   content: {
-    gap: spacing.sm,
-    padding: spacing.md,
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+    gap: spacing.xs,
   },
   priceRow: {
     flexDirection: 'row',
@@ -1679,8 +1787,10 @@ const discoveryCardStyles = StyleSheet.create({
     gap: spacing.xs,
   },
   price: {
-    ...typography.price,
-    fontWeight: '700',
+    ...theme.fonts.titleMedium,
+    color: colors.primary,
+    fontSize: 18,
+    lineHeight: 24,
   },
   period: {
     ...typography.caption,
