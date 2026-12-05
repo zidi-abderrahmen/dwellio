@@ -46,45 +46,38 @@ export default function TabLayout() {
         tabBarHideOnKeyboard: true,
 
         tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '500',
-          marginTop: 2,
+          fontSize: 12,
+          fontWeight: '600',
+          marginTop: 3,
         },
 
         tabBarStyle: {
           backgroundColor: colors.surface,
-
-          borderTopColor: colors.outline,
-          borderTopWidth: 0.5,
-
-          // Responsive height
+          borderTopColor: colors.outlineVariant,
+          borderTopWidth: 1,
           height: 64 + insets.bottom,
-
-          // Respect the phone's bottom navigation area
-          paddingTop: 8,
+          paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 8),
         },
 
         tabBarIconStyle: {
-          marginTop: 0,
+          marginTop: 1,
         },
 
         tabBarItemStyle: {
-          height: 56,
+          minHeight: 56,
         },
       }}
     >
-      {/* Home */}
-
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarLabel: 'Home',
-
+          title: 'Explore',
+          tabBarLabel: 'Explore',
+          tabBarAccessibilityLabel: 'Explore properties',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={focused ? 'home' : 'home-outline'}
+              name={focused ? 'search' : 'search-outline'}
               size={size}
               color={typeof color === 'number' ? colors.primary : color ?? colors.primary}
             />
@@ -92,15 +85,13 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Favorites */}
-
       <Tabs.Screen
         name="favorites"
         listeners={requireAuthentication('/favorites')}
         options={{
-          title: 'Favorites',
-          tabBarLabel: 'Favorites',
-
+          title: 'Saved',
+          tabBarLabel: 'Saved',
+          tabBarAccessibilityLabel: 'Saved properties',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'heart' : 'heart-outline'}
@@ -111,45 +102,33 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Add Property */}
-
       <Tabs.Screen
         name="add"
         listeners={requireAuthentication('/add')}
         options={{
-          title: 'Add',
+          title: 'Add listing',
           tabBarLabel: 'Add',
-
+          tabBarAccessibilityLabel: 'Add a property listing',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={
-                focused
-                  ? 'add-circle'
-                  : 'add-circle-outline'
-              }
-              size={size + 2}
+              name={focused ? 'add-circle' : 'add-circle-outline'}
+              size={size + 3}
               color={typeof color === 'number' ? colors.primary : color ?? colors.primary}
             />
           ),
         }}
       />
 
-      {/* Chats */}
-
       <Tabs.Screen
         name="chats"
         listeners={requireAuthentication('/chats')}
         options={{
-          title: 'Chats',
-          tabBarLabel: 'Chats',
-
+          title: 'Inbox',
+          tabBarLabel: 'Inbox',
+          tabBarAccessibilityLabel: 'Inbox conversations',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={
-                focused
-                  ? 'chatbubbles'
-                  : 'chatbubbles-outline'
-              }
+              name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
               size={size}
               color={typeof color === 'number' ? colors.primary : color ?? colors.primary}
             />
@@ -157,15 +136,13 @@ export default function TabLayout() {
         }}
       />
 
-      {/* Profile */}
-
       <Tabs.Screen
         name="profile"
         listeners={requireAuthentication('/profile')}
         options={{
           title: 'Profile',
           tabBarLabel: 'Profile',
-
+          tabBarAccessibilityLabel: 'Your profile and account settings',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'person' : 'person-outline'}
