@@ -34,6 +34,7 @@ export default function ChatsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'unread'>('all');
 
   const isMounted = useRef(false);
   const requestId = useRef(0);
@@ -88,18 +89,29 @@ export default function ChatsScreen() {
     }, [loadChats]),
   );
 
-  const filteredChats = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return chats;
+  const unreadConversationCount = useMemo(
+    () => chats.filter((chat) => chat.unread_count > 0).length,
+    [chats],
+  );
 
+  const filteredChats = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
     return chats.filter((chat) => {
+      if (activeFilter === 'unread' && chat.unread_count === 0) return false;
+      if (!q) return true;
+
       const isBuyer = userId === chat.buyer_id;
       const participant = isBuyer ? chat.owner : chat.buyer;
-      const name = participant?.full_name?.toLowerCase() ?? '';
-      const title = chat.properties?.title?.toLowerCase() ?? '';
-      return name.includes(q) || title.includes(q);
+      const searchableFields = [
+        participant?.full_name,
+        chat.properties?.title,
+        chat.last_message?.content,
+      ];
+      return searchableFields.some((value) =>
+        value?.toLocaleLowerCase().includes(q),
+      );
     });
-  }, [chats, query, userId]);
+  }, [activeFilter, chats, query, userId]);
 
   const handleChatPress = useCallback(
     (chatId: string) => {
@@ -119,32 +131,45 @@ export default function ChatsScreen() {
     [userId, handleChatPress],
   );
 
-  // --------------------------------------------------
-  // State views
-  // --------------------------------------------------
+  return (
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar style="dark" />
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <StatusBar style="dark" />
-        <View style={styles.stateContainer}>
+      <View style={styles.header}>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerTitle}>Inbox</Text>
+          <Text style={styles.headerSubtitle}>
+            Conversations about the homes you love
+          </Text>
+        </View>
+        {unreadConversationCount > 0 ? (
+          <View
+            style={styles.unreadSummary}
+            accessibilityLabel={`${unreadConversationCount} conversations with unread messages`}
+          >
+            <View style={styles.unreadSummaryDot} />
+            <Text style={styles.unreadSummaryText}>
+              {unreadConversationCount} unread
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {loading ? (
+        <View style={styles.stateContainer} accessibilityRole="progressbar">
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.stateText}>Loading conversations…</Text>
         </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <StatusBar style="dark" />
+      ) : loadError ? (
         <View style={styles.stateContainer}>
-          <Ionicons
-            name="alert-circle-outline"
-            size={48}
-            color={colors.error}
-          />
+          <View style={styles.stateIcon}>
+            <Ionicons
+              name="cloud-offline-outline"
+              size={28}
+              color={colors.error}
+            />
+          </View>
+          <Text style={styles.stateTitle}>Your inbox didn’t load</Text>
           <Text style={styles.stateText}>{loadError}</Text>
           <Pressable
             style={styles.primaryButton}
@@ -154,105 +179,183 @@ export default function ChatsScreen() {
             <Text style={styles.primaryButtonText}>Try again</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (chats.length === 0) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <StatusBar style="dark" />
+      ) : chats.length === 0 ? (
         <View style={styles.stateContainer}>
-          <Ionicons
-            name="chatbubbles-outline"
-            size={64}
-            color={colors.placeholder}
-          />
-          <Text style={styles.stateTitle}>No conversations yet</Text>
+          <View style={styles.emptyIllustration}>
+            <Ionicons
+              name="home-outline"
+              size={38}
+              color={colors.primary}
+            />
+            <View style={styles.emptyChatIcon}>
+              <Ionicons
+                name="chatbubble-ellipses"
+                size={18}
+                color={colors.onPrimary}
+              />
+            </View>
+          </View>
+          <Text style={styles.stateTitle}>A great home starts with a chat</Text>
           <Text style={styles.stateText}>
-            Find a property you love and contact its owner to start chatting.
+            Ask about a property or arrange a viewing. Your conversations will
+            be kept together here.
           </Text>
           <Pressable
             style={styles.primaryButton}
             onPress={() => router.push('/')}
             accessibilityRole="button"
           >
-            <Text style={styles.primaryButtonText}>Browse properties</Text>
+            <Text style={styles.primaryButtonText}>Explore homes</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
-    );
-  }
-
-  return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar style="dark" />
-
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Messages</Text>
-        <Text style={styles.headerCount}>
-          {chats.length} {chats.length === 1 ? 'conversation' : 'conversations'}
-        </Text>
-      </View>
-
-      <View style={styles.searchContainer}>
-        <Ionicons name="search" size={18} color={colors.secondary} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search by name or property"
-          placeholderTextColor={colors.placeholder}
-          style={styles.searchInput}
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
-          onSubmitEditing={Keyboard.dismiss}
-          accessibilityLabel="Search conversations"
-        />
-        {query.length > 0 && (
-          <Pressable
-            onPress={() => setQuery('')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-          >
+      ) : (
+        <>
+          <View style={styles.searchContainer}>
             <Ionicons
-              name="close-circle"
-              size={18}
+              name="search-outline"
+              size={20}
               color={colors.secondary}
             />
-          </Pressable>
-        )}
-      </View>
-
-      <FlatList
-        data={filteredChats}
-        keyExtractor={(item) => item.id}
-        renderItem={renderChat}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        initialNumToRender={12}
-        windowSize={7}
-        removeClippedSubviews
-        ListEmptyComponent={
-          <View style={styles.emptySearch}>
-            <Text style={styles.stateText}>
-              No conversations match “{query}”.
-            </Text>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search people, homes, latest messages"
+              placeholderTextColor={colors.placeholder}
+              style={styles.searchInput}
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+              onSubmitEditing={Keyboard.dismiss}
+              accessibilityLabel="Search conversations by person, property, or latest message"
+            />
+            {query.length > 0 ? (
+              <Pressable
+                onPress={() => setQuery('')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                style={styles.clearSearchButton}
+              >
+                <Ionicons
+                  name="close-circle"
+                  size={20}
+                  color={colors.secondary}
+                />
+              </Pressable>
+            ) : null}
           </View>
-        }
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void loadChats({ refresh: true })}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
+
+          <View style={styles.filterRow} accessibilityLabel="Inbox filters">
+            <InboxFilterChip
+              label="All"
+              count={chats.length}
+              selected={activeFilter === 'all'}
+              onPress={() => setActiveFilter('all')}
+            />
+            <InboxFilterChip
+              label="Unread"
+              count={unreadConversationCount}
+              selected={activeFilter === 'unread'}
+              onPress={() => setActiveFilter('unread')}
+            />
+          </View>
+
+          <FlatList
+            data={filteredChats}
+            keyExtractor={(item) => item.id}
+            renderItem={renderChat}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.listContent,
+              filteredChats.length === 0 && styles.emptyListContent,
+            ]}
+            initialNumToRender={12}
+            windowSize={7}
+            removeClippedSubviews
+            ListEmptyComponent={
+              <View style={styles.emptySearch}>
+                <View style={styles.stateIcon}>
+                  <Ionicons
+                    name="search-outline"
+                    size={24}
+                    color={colors.secondary}
+                  />
+                </View>
+                <Text style={styles.stateTitle}>
+                  {activeFilter === 'unread' && query.trim().length === 0
+                    ? 'You’re all caught up'
+                    : 'No conversations found'}
+                </Text>
+                <Text style={styles.stateText}>
+                  {activeFilter === 'unread' && query.trim().length === 0
+                    ? 'New messages will appear here.'
+                    : 'Try another search or view all conversations.'}
+                </Text>
+                {activeFilter === 'unread' || query.length > 0 ? (
+                  <Pressable
+                    onPress={() => {
+                      setActiveFilter('all');
+                      setQuery('');
+                    }}
+                    accessibilityRole="button"
+                    style={styles.secondaryButton}
+                  >
+                    <Text style={styles.secondaryButtonText}>
+                      Show all conversations
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            }
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => void loadChats({ refresh: true })}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
           />
-        }
-      />
+        </>
+      )}
     </SafeAreaView>
+  );
+}
+
+type InboxFilterChipProps = {
+  label: string;
+  count: number;
+  selected: boolean;
+  onPress: () => void;
+};
+
+function InboxFilterChip({
+  label,
+  count,
+  selected,
+  onPress,
+}: InboxFilterChipProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${label}, ${count} ${count === 1 ? 'conversation' : 'conversations'}`}
+      style={[styles.filterChip, selected && styles.filterChipSelected]}
+    >
+      <Text style={[styles.filterChipText, selected && styles.filterChipTextSelected]}>
+        {label}
+      </Text>
+      <Text
+        style={[styles.filterCount, selected && styles.filterCountSelected]}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        {count}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -260,15 +363,41 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
 
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
   },
-  headerTitle: { ...theme.fonts.headlineSmall, color: colors.onBackground },
-  headerCount: {
+  headerCopy: { flex: 1 },
+  headerTitle: { ...theme.fonts.headlineMedium, color: colors.onBackground },
+  headerSubtitle: {
     ...typography.caption,
     color: colors.secondary,
-    marginTop: 2,
+    marginTop: spacing.xs,
+  },
+  unreadSummary: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  unreadSummaryDot: {
+    width: 7,
+    height: 7,
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+  },
+  unreadSummaryText: {
+    ...theme.fonts.labelSmall,
+    color: colors.primary,
   },
 
   searchContainer: {
@@ -278,45 +407,144 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceVariant,
+    minHeight: 52,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
   },
   searchInput: {
     flex: 1,
     ...typography.body,
     color: colors.onBackground,
-    paddingVertical: 0,
+    minHeight: 50,
+    paddingVertical: spacing.xs,
+  },
+  clearSearchButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
-  listContent: { paddingBottom: spacing.xxl },
+  filterRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  filterChip: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+  },
+  filterChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterChipText: {
+    ...theme.fonts.labelMedium,
+    color: colors.onBackground,
+  },
+  filterChipTextSelected: { color: colors.onPrimary },
+  filterCount: {
+    ...theme.fonts.labelSmall,
+    color: colors.secondary,
+  },
+  filterCountSelected: { color: colors.onPrimary },
+
+  listContent: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
 
   stateContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.xxl,
+    paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
-  stateTitle: { ...theme.fonts.titleLarge, color: colors.onBackground },
+  stateIcon: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
+  emptyIllustration: {
+    width: 112,
+    height: 112,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.surfaceVariant,
+  },
+  emptyChatIcon: {
+    position: 'absolute',
+    right: 3,
+    bottom: 3,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+    borderWidth: 3,
+    borderColor: colors.background,
+  },
+  stateTitle: {
+    ...theme.fonts.titleLarge,
+    color: colors.onBackground,
+    textAlign: 'center',
+  },
   stateText: {
     ...typography.body,
     color: colors.secondary,
     textAlign: 'center',
   },
-  emptySearch: { padding: spacing.xl, alignItems: 'center' },
+  emptySearch: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    gap: spacing.md,
+  },
 
   primaryButton: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: spacing.xl,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: colors.primary,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     marginTop: spacing.sm,
   },
   primaryButtonText: {
     ...theme.fonts.labelLarge,
     color: colors.onPrimary,
+  },
+  secondaryButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  secondaryButtonText: {
+    ...theme.fonts.labelLarge,
+    color: colors.primary,
   },
 });
