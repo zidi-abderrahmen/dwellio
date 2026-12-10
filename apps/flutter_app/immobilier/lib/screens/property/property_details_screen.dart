@@ -912,17 +912,6 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                     color: AppColors.onSurface,
                   ),
                 ),
-                if (owner?.phone != null && owner!.phone!.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    owner.phone!,
-                    style: TextStyle(
-                      fontFamily: AppFontConfig.fontFamily,
-                      fontSize: 14,
-                      color: AppColors.secondary,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

@@ -197,37 +197,25 @@ class PropertyImage {
 }
 
 /// --------------------------------------------------
-/// OwnerProfile — matches the public.profiles row
+/// OwnerProfile — the public subset exposed by public.public_profiles
 /// --------------------------------------------------
 
 class OwnerProfile {
   final String id;
   final String? fullName;
-  final String? phone;
   final String? avatarUrl;
-  final String? bio;
-  final String createdAt;
-  final String updatedAt;
 
   const OwnerProfile({
     required this.id,
     this.fullName,
-    this.phone,
     this.avatarUrl,
-    this.bio,
-    required this.createdAt,
-    required this.updatedAt,
   });
 
   factory OwnerProfile.fromJson(Map<String, dynamic> json) {
     return OwnerProfile(
       id: json['id'] as String,
       fullName: json['full_name'] as String?,
-      phone: json['phone'] as String?,
       avatarUrl: json['avatar_url'] as String?,
-      bio: json['bio'] as String?,
-      createdAt: json['created_at'] as String,
-      updatedAt: json['updated_at'] as String,
     );
   }
 }
@@ -322,19 +310,16 @@ class PropertyImagePreview {
 
 class OwnerProfilePreview {
   final String? fullName;
-  final String? phone;
   final String? avatarUrl;
 
   const OwnerProfilePreview({
     this.fullName,
-    this.phone,
     this.avatarUrl,
   });
 
   factory OwnerProfilePreview.fromJson(Map<String, dynamic> json) {
     return OwnerProfilePreview(
       fullName: json['full_name'] as String?,
-      phone: json['phone'] as String?,
       avatarUrl: json['avatar_url'] as String?,
     );
   }

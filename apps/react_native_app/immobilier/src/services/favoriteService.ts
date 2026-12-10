@@ -1,7 +1,10 @@
 import { supabase } from '../lib/supabase';
 import type {
+ Property,
+ PropertyImage,
  PropertyWithRelations,
 } from '../types/property';
+import { getPublicProfilesByIds } from './publicProfileService';
 
 export class FavoriteServiceError extends Error {
  constructor(message: string) {
@@ -112,8 +115,7 @@ export const favoriteService = {
  property_id,
  properties (
  *,
- property_images (*),
- profiles!properties_owner_id_fkey (*)
+ property_images (*)
  )
  `)
  .eq('user_id', userId)
@@ -125,20 +127,25 @@ export const favoriteService = {
  );
  }
 
- const rows = (data ?? []) as unknown as Array<{
- properties: unknown;
- }>;
+ type FavoritePropertyRow = Property & { property_images: PropertyImage[] };
+ const rows = (data ?? []) as unknown as {
+ properties: FavoritePropertyRow | null;
+ }[];
 
- return rows
- .map((row) => row.properties as PropertyWithRelations | undefined)
- .filter(
- (property): property is PropertyWithRelations => property !== undefined,
- )
- .map((property) => ({
+ const properties = rows
+ .map((row) => row.properties)
+ .filter((property): property is FavoritePropertyRow => property !== null);
+
+ const ownerProfiles = await getPublicProfilesByIds(
+ properties.map((property) => property.owner_id),
+ );
+
+ return properties.map((property) => ({
  ...property,
  property_images: [...property.property_images].sort(
  (first, second) => first.position - second.position,
  ),
+ profiles: ownerProfiles.get(property.owner_id) ?? null,
  }));
  },
 }

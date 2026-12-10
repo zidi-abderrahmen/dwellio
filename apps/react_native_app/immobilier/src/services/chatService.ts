@@ -1,5 +1,12 @@
 import { supabase } from '../lib/supabase';
-import type { ChatWithRelations, Message } from '../types/chat';
+import type {
+  Chat,
+  ChatParticipant,
+  ChatPropertyPreview,
+  ChatWithRelations,
+  Message,
+} from '../types/chat';
+import { getPublicProfilesByIds } from './publicProfileService';
 
 export class ChatServiceError extends Error {
   constructor(message: string) {
@@ -37,9 +44,7 @@ export const chatService = {
       .from('chats')
       .select(`
         *,
-        properties(title),
-        buyer:profiles!chats_buyer_id_fkey(full_name, avatar_url),
-        owner:profiles!chats_owner_id_fkey(full_name, avatar_url)
+        properties(title)
       `)
       .or(`buyer_id.eq.${userId},owner_id.eq.${userId}`)
       .order('last_message_at', { ascending: false });
@@ -48,8 +53,20 @@ export const chatService = {
       throw new ChatServiceError(`Unable to load conversations: ${error.message}`);
     }
 
-    const chats = (chatsData ?? []) as ChatWithRelations[];
+    type ChatRow = Chat & { properties: ChatPropertyPreview | null };
+    const chats = (chatsData ?? []) as ChatRow[];
     if (chats.length === 0) return [];
+
+    const participantProfiles = await getPublicProfilesByIds(
+      chats.flatMap((chat) => [chat.buyer_id, chat.owner_id]),
+    );
+
+    const toParticipant = (id: string): ChatParticipant | null => {
+      const profile = participantProfiles.get(id);
+      return profile
+        ? { full_name: profile.full_name, avatar_url: profile.avatar_url }
+        : null;
+    };
 
     // One batched query for all messages across the user's chats.
     const chatIds = chats.map((c) => c.id);
@@ -78,10 +95,12 @@ export const chatService = {
 
     return chats.map((chat) => ({
       ...chat,
+      buyer: toParticipant(chat.buyer_id),
+      owner: toParticipant(chat.owner_id),
       last_message: lastByChat.get(chat.id) ?? null,
       unread_count: unreadByChat.get(chat.id) ?? 0,
     }));
-},
+  },
 
   /** Load a single conversation with the current user's access. */
   async getChatById(chatId: string): Promise<ChatWithRelations | null> {
@@ -90,9 +109,7 @@ export const chatService = {
       .select(
         `
         *,
-        properties(title),
-        buyer:profiles!chats_buyer_id_fkey(full_name, avatar_url),
-        owner:profiles!chats_owner_id_fkey(full_name, avatar_url)
+        properties(title)
       `,
       )
       .eq('id', chatId)
@@ -104,7 +121,28 @@ export const chatService = {
       );
     }
 
-    return (data as ChatWithRelations | null) ?? null;
+    if (!data) return null;
+
+    const chat = data as Chat & { properties: ChatPropertyPreview | null };
+    const participantProfiles = await getPublicProfilesByIds([
+      chat.buyer_id,
+      chat.owner_id,
+    ]);
+
+    const toParticipant = (id: string): ChatParticipant | null => {
+      const profile = participantProfiles.get(id);
+      return profile
+        ? { full_name: profile.full_name, avatar_url: profile.avatar_url }
+        : null;
+    };
+
+    return {
+      ...chat,
+      buyer: toParticipant(chat.buyer_id),
+      owner: toParticipant(chat.owner_id),
+      last_message: null,
+      unread_count: 0,
+    };
   },
 
   /** Open (or create) the buyer↔owner conversation for a property. */

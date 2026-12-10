@@ -3,10 +3,13 @@ import { decode } from 'base64-arraybuffer';
 import { supabase } from '../lib/supabase';
 import type {
  Property,
+ PropertyImage,
+ PropertyImagePreview,
  PropertySearchResult,
  PropertyWithRelations,
 } from '../types/property';
 import type { PropertyFilters } from '../types/propertyFilters';
+import { getPublicProfilesByIds } from './publicProfileService';
 
 export type CreatePropertyInput = Pick<
  Property,
@@ -138,10 +141,6 @@ export async function getFilteredProperties(
  property_images (
  image_url,
  position
- ),
- profiles!properties_owner_id_fkey (
- full_name,
- avatar_url
  )
  `)
  .eq('status', 'active')
@@ -173,7 +172,12 @@ export async function getFilteredProperties(
  throw new Error(`Failed to load properties: ${error.message}`);
  }
 
- const rows = (data ?? []) as unknown as PropertySearchResult[];
+ const rows = (data ?? []) as (Property & {
+ property_images: PropertyImagePreview[];
+ })[];
+ const ownerProfiles = await getPublicProfilesByIds(
+ rows.map((property) => property.owner_id),
+ );
 
  return rows.map((property) => {
  const sortedImages = sortPropertyImages(property.property_images);
@@ -181,7 +185,7 @@ export async function getFilteredProperties(
  return {
  ...property,
  property_images: sortedImages.slice(0, 1),
- profiles: property.profiles ?? null,
+ profiles: ownerProfiles.get(property.owner_id) ?? null,
  };
  });
 }
@@ -395,8 +399,7 @@ export async function getPropertyById(
  .from('properties')
  .select(`
  *,
- property_images (*),
- profiles!properties_owner_id_fkey (full_name, avatar_url)
+ property_images (*)
  `)
  .eq('id', propertyId)
  .maybeSingle();
@@ -409,12 +412,13 @@ export async function getPropertyById(
  throw new Error('Property not found.');
  }
 
- const property = data as unknown as PropertyWithRelations;
+ const property = data as Property & { property_images: PropertyImage[] };
+ const ownerProfiles = await getPublicProfilesByIds([property.owner_id]);
 
  return {
  ...property,
  property_images: sortPropertyImages(property.property_images),
- profiles: property.profiles ?? null,
+ profiles: ownerProfiles.get(property.owner_id) ?? null,
  };
 }
 

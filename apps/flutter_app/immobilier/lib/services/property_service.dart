@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/supabase_config.dart';
 import '../models/property_models.dart';
+import 'public_profile_service.dart';
 
 class PropertyCreationFailure implements Exception {
   const PropertyCreationFailure(this.message);
@@ -229,8 +230,7 @@ class PropertyService {
           id, owner_id, title, description, listing_type, property_type,
           price, surface_m2, rooms, bathrooms, city, address, latitude,
           longitude, status, created_at, updated_at,
-          property_images (image_url, position),
-          profiles!properties_owner_id_fkey (full_name, avatar_url)
+          property_images (image_url, position)
         ''')
         .eq('status', 'active');
 
@@ -255,6 +255,10 @@ class PropertyService {
         .order('created_at', ascending: false)
         .limit(30);
     final rows = List<Map<String, dynamic>>.from(response);
+    final publicProfiles = await fetchPublicProfiles(
+      _client,
+      rows.map((row) => row['owner_id'] as String? ?? ''),
+    );
 
     return rows.map((propertyJson) {
       final property = PropertySearchResult.fromJson(propertyJson);
@@ -262,6 +266,7 @@ class PropertyService {
         property.propertyImages,
         (image) => image.position,
       );
+      final ownerJson = publicProfiles[property.ownerId];
 
       return PropertySearchResult(
         id: property.id,
@@ -282,7 +287,9 @@ class PropertyService {
         createdAt: property.createdAt,
         updatedAt: property.updatedAt,
         propertyImages: sortedImages.take(1).toList(),
-        profiles: property.profiles,
+        profiles: ownerJson == null
+            ? null
+            : OwnerProfilePreview.fromJson(ownerJson),
       );
     }).toList();
   }
@@ -619,8 +626,7 @@ class PropertyService {
         .from('properties')
         .select('''
           *,
-          property_images (*),
-          profiles!properties_owner_id_fkey (full_name, avatar_url)
+          property_images (*)
         ''')
         .eq('id', propertyId)
         .maybeSingle();
@@ -630,6 +636,10 @@ class PropertyService {
     }
 
     final property = PropertyWithRelations.fromJson(response);
+    final publicProfiles = await fetchPublicProfiles(_client, [
+      property.ownerId,
+    ]);
+    final ownerJson = publicProfiles[property.ownerId];
     final sortedImages = _sortPropertyImages(
       property.propertyImages,
       (image) => image.position,
@@ -654,7 +664,7 @@ class PropertyService {
       createdAt: property.createdAt,
       updatedAt: property.updatedAt,
       propertyImages: sortedImages,
-      profiles: property.profiles,
+      profiles: ownerJson == null ? null : OwnerProfile.fromJson(ownerJson),
     );
   }
 }

@@ -24,6 +24,10 @@ import { useFavorite } from '../../context/FavoriteContext';
 import { useAuthSession } from '../../context/AuthContext';
 import type { PropertyWithRelations } from '../../types/property';
 import { theme, spacing, radius, typography } from '../../theme';
+import {
+  isOwnPropertyListing,
+  resolveContactOwner,
+} from '../../utils/propertyOwnership';
 import MapView from 'react-native-maps';
 
 const colors = theme.colors;
@@ -119,16 +123,18 @@ const [contactError, setContactError] = useState<string | null>(null);
 
   const handleContactOwner = useCallback(async () => {
     if (!id || Array.isArray(id)) return;
-    if (!userId) return;
 
-    const ownerId = property?.profiles?.id;
-    if (!ownerId) {
+    const resolution = resolveContactOwner(property?.owner_id, userId);
+
+    if (resolution.status === 'signed-out') return;
+
+    if (resolution.status === 'missing-owner') {
       setContactError('This property has no owner information.');
       return;
     }
 
-    if (ownerId === userId) {
-      setContactError("You cannot contact the owner of your own listing.");
+    if (resolution.status === 'own-listing') {
+      setContactError('You cannot contact the owner of your own listing.');
       return;
     }
 
@@ -136,7 +142,7 @@ const [contactError, setContactError] = useState<string | null>(null);
     setContacting(true);
 
     try {
-      const chatId = await chatService.getOrCreateChat(id, ownerId);
+      const chatId = await chatService.getOrCreateChat(id, resolution.ownerId);
 
       router.push({
         pathname: '/chat/[id]' as never,
@@ -237,7 +243,7 @@ const [contactError, setContactError] = useState<string | null>(null);
    (first, second) => first.position - second.position,
  );
  const isFavorite = Boolean(id && !Array.isArray(id) && favoriteIds.has(id));
- const isOwnListing = Boolean(userId && owner?.id === userId);
+ const isOwnListing = isOwnPropertyListing(property.owner_id, userId);
  const statusLabel =
    property.status === 'active'
      ? 'Active listing'
@@ -522,7 +528,7 @@ const [contactError, setContactError] = useState<string | null>(null);
                  {owner?.full_name || 'Property owner'}
                </Text>
                <Text style={styles.ownerSubtitle}>
-                 {owner?.phone || 'Ask a question or discuss a viewing'}
+                 Ask a question or discuss a viewing
                </Text>
              </View>
              <Ionicons

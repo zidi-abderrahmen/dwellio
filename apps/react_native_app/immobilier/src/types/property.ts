@@ -55,17 +55,13 @@ export interface PropertyImage {
 }
 
 // --------------------------------------------------
-// OwnerProfile — matches the public.profiles row
+// OwnerProfile — the subset of a profile exposed through public.public_profiles
 // --------------------------------------------------
 
 export interface OwnerProfile {
   id: string;
   full_name: string | null;
-  phone: string | null;
   avatar_url: string | null;
-  bio: string | null;
-  created_at: string;
-  updated_at: string;
 }
 
 // --------------------------------------------------
@@ -82,7 +78,7 @@ export type PropertyImagePreview = Pick<PropertyImage, 'image_url' | 'position'>
 
 export type OwnerProfilePreview = Pick<
   OwnerProfile,
-  'full_name' | 'phone' | 'avatar_url'
+  'full_name' | 'avatar_url'
 >;
 
 export interface PropertySearchResult extends Property {

@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/property_models.dart';
+import 'public_profile_service.dart';
 
 /// Thrown when a favorites query cannot be completed.
 class FavoriteQueryFailure implements Exception {
@@ -133,18 +134,28 @@ class FavoriteService {
             property_id,
             properties (
               *,
-              property_images (*),
-              profiles!properties_owner_id_fkey (*)
+              property_images (*)
             )
           ''')
           .eq('user_id', user.id)
           .order('created_at', ascending: false);
 
       final rows = List<Map<String, dynamic>>.from(response);
+      final propertyJsonList = rows
+          .map((row) => Map<String, dynamic>.from(row['properties'] as Map))
+          .toList();
+      final publicProfiles = await fetchPublicProfiles(
+        _client,
+        propertyJsonList.map((json) => json['owner_id'] as String? ?? ''),
+      );
 
-      return rows.map((row) {
-        final propertyJson =
-            Map<String, dynamic>.from(row['properties'] as Map);
+      return propertyJsonList.map((propertyJson) {
+        final ownerJson =
+            publicProfiles[propertyJson['owner_id'] as String? ?? ''];
+        if (ownerJson != null) {
+          propertyJson['profiles'] = ownerJson;
+        }
+
         final property = PropertyWithRelations.fromJson(propertyJson);
         property.propertyImages.sort(
           (first, second) => first.position.compareTo(second.position),

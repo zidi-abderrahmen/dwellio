@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/chat.dart';
+import 'public_profile_service.dart';
 
 class ChatServiceFailure implements Exception {
   const ChatServiceFailure(this.message);
@@ -108,15 +109,27 @@ class ChatService {
           .from('chats')
           .select('''
             *,
-            properties(title),
-            buyer:profiles!chats_buyer_id_fkey(full_name, avatar_url),
-            owner:profiles!chats_owner_id_fkey(full_name, avatar_url)
+            properties(title)
           ''')
           .order('last_message_at', ascending: false);
 
-      return List<Map<String, dynamic>>.from(rows)
-          .map(ChatConversation.fromJson)
-          .toList();
+      final chatRows = List<Map<String, dynamic>>.from(rows);
+      final publicProfiles = await fetchPublicProfiles(
+        _client,
+        chatRows.expand(
+          (row) => [
+            row['buyer_id'] as String? ?? '',
+            row['owner_id'] as String? ?? '',
+          ],
+        ),
+      );
+
+      return chatRows.map((row) {
+        final chatJson = Map<String, dynamic>.from(row);
+        chatJson['buyer'] = publicProfiles[chatJson['buyer_id'] as String?];
+        chatJson['owner'] = publicProfiles[chatJson['owner_id'] as String?];
+        return ChatConversation.fromJson(chatJson);
+      }).toList();
     } on PostgrestException catch (error) {
       throw ChatServiceFailure(
         'Unable to load your conversations: ${error.message}',
