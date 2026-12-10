@@ -230,7 +230,7 @@ class PropertyService {
           price, surface_m2, rooms, bathrooms, city, address, latitude,
           longitude, status, created_at, updated_at,
           property_images (image_url, position),
-          profiles!properties_owner_id_fkey (full_name, phone, avatar_url)
+          profiles!properties_owner_id_fkey (full_name, avatar_url)
         ''')
         .eq('status', 'active');
 
@@ -620,7 +620,7 @@ class PropertyService {
         .select('''
           *,
           property_images (*),
-          profiles!properties_owner_id_fkey (*)
+          profiles!properties_owner_id_fkey (full_name, avatar_url)
         ''')
         .eq('id', propertyId)
         .maybeSingle();

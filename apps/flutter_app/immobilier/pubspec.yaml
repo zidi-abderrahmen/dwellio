@@ -67,7 +67,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - .env
+
     - assets/images/dwellio_logo.svg
 
   # An image asset can refer to one or more resolution-specific "variants", see

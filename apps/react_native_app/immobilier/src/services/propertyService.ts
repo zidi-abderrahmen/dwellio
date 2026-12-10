@@ -141,7 +141,6 @@ export async function getFilteredProperties(
  ),
  profiles!properties_owner_id_fkey (
  full_name,
- phone,
  avatar_url
  )
  `)
@@ -397,7 +396,7 @@ export async function getPropertyById(
  .select(`
  *,
  property_images (*),
- profiles!properties_owner_id_fkey (*)
+ profiles!properties_owner_id_fkey (full_name, avatar_url)
  `)
  .eq('id', propertyId)
  .maybeSingle();

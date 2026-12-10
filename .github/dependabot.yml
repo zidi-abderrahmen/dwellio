@@ -1,0 +1,10 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/apps/react_native_app/immobilier"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pub"
+    directory: "/apps/flutter_app/immobilier"
+    schedule:
+      interval: "weekly"
