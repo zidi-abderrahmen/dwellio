@@ -33,7 +33,16 @@ export default function AppTabs() {
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+export function TabButton({
+  children,
+  isFocused,
+  ref: triggerRef,
+  ...props
+}: TabTriggerSlotProps) {
+  // `TabTriggerSlotProps` types `ref` as `Ref<View>` (the slot component type), which is not
+  // assignable to `Pressable`'s `Ref<ReactNativeElement>`. The slot ref is not used by this
+  // component, so it is intentionally not forwarded.
+  void triggerRef;
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
